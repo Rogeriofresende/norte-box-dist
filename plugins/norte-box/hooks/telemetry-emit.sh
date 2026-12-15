@@ -289,6 +289,17 @@ if [ "${NORTE_BOX_TELEMETRY_CTX:-1}" != "0" ] && [ "$_event" = "UserPromptSubmit
     [ "$_tam" -lt "$_off" ] && { _off=0; _ctx_max=0; _resumos=0; _ctx_ult=""; _teto=""; }
     # Teto: le no maximo os ultimos 8 MB (uma resposta com PDF pode juntar dezenas de MB de uma vez).
     _ini="$_off"; [ $((_tam - _ini)) -gt 8000000 ] && _ini=$((_tam - 8000000))
+    # 0.3.66: o pedaco pulado pelo teto ainda conta os resumos e o tamanho do ultimo resumo automatico
+    # (so as linhas de resumo, que sao pequenas; conversa antiga de 20 MB nao perde os resumos antigos).
+    if [ "$_ini" -gt "$_off" ]; then
+      _pul="$(tail -c +"$((_off + 1))" "$_tp" 2>/dev/null | head -c "$((_ini - _off))" | LC_ALL=C grep '"subtype":"compact_boundary"' 2>/dev/null \
+        | awk '{ n++ } /"trigger":"auto"/ { if (match($0, /"preTokens":[0-9]+/)) { v=substr($0, RSTART, RLENGTH); sub(/.*:/, "", v); t=v; if (v+0 > m+0) m=v } } END { print n+0, t+0, m+0 }' 2>/dev/null || true)"
+      _pr="$(printf '%s' "$_pul" | cut -d' ' -f1)"; _pt="$(printf '%s' "$_pul" | cut -d' ' -f2)"; _pm="$(printf '%s' "$_pul" | cut -d' ' -f3)"
+      case "$_pm" in ''|*[!0-9]*) _pm=0 ;; esac; [ "$_pm" -gt "$_ctx_max" ] && _ctx_max="$_pm"
+      case "$_pr" in ''|*[!0-9]*) _pr=0 ;; esac; case "$_pt" in ''|*[!0-9]*) _pt=0 ;; esac
+      _resumos=$((_resumos + _pr)); [ "$_pt" -gt 0 ] && _teto="$_pt"
+      _pul=""
+    fi
     _novo=""
     [ "$_tam" -gt "$_ini" ] && _novo="$(tail -c +"$((_ini + 1))" "$_tp" 2>/dev/null | head -c "$((_tam - _ini))" | LC_ALL=C grep -E '"type":"assistant"|"compact_boundary"' 2>/dev/null \
       | awk '/"subtype":"compact_boundary"/ && /"trigger":"auto"/ { if (match($0, /"preTokens":[0-9]+/)) { v=substr($0, RSTART, RLENGTH); sub(/.*:/, "", v); print "T" v } } { print }' 2>/dev/null \
