@@ -57,7 +57,7 @@ No modo compartilhavel, cada acao vira 1 evento **so-numeros** (`kind:"medidor"`
 
 - **contexto** (0.3.65, so na mensagem que voce manda): `ctx` (quanto a conversa ja esta cheia, em
   tokens), `ctx_max` (o maior que ela ja ficou), `resumos` (quantas vezes foi resumida sozinha),
-  `janela` (200000 ou 1000000) e `janela_fonte` (`visto`/`config`/`padrao`). Sao os numeros que o
+  e `janela` (1000000 quando da pra saber; senao vazio). Sao os numeros que o
   proprio Claude Code grava no arquivo da conversa no seu computador; a caixa le so esses numeros e
   nenhuma palavra. Desligar so isto: `NORTE_BOX_TELEMETRY_CTX=0`.
 

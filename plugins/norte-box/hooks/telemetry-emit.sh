@@ -267,8 +267,8 @@ _tool=""
 #   ctx      = tamanho da conversa na ultima resposta (o que o contador de % mostra)
 #   ctx_max  = o maior tamanho que esta conversa ja teve
 #   resumos  = quantas vezes a conversa foi resumida sozinha (o "zerou")
-#   janela   = 200000 ou 1000000; janela_fonte = visto (passou de 200 mil) | config (pedido de 1 milhao) | padrao
-_ctx=""; _ctx_max=""; _resumos=""; _janela=""; _janela_fonte=""
+#   janela   = 1000000 quando da pra saber (passou de 200 mil ou pediu 1 milhao); senao vazio
+_ctx=""; _ctx_max=""; _resumos=""; _janela=""
 if [ "${NORTE_BOX_TELEMETRY_CTX:-1}" != "0" ] && [ "$_event" = "UserPromptSubmit" ]; then
   _tp="$(printf '%s' "$_stdin" | jq -r '.transcript_path // empty' 2>/dev/null | head -1 || true)"
   if [ -n "$_tp" ] && [ -f "$_tp" ]; then
@@ -303,8 +303,10 @@ if [ "${NORTE_BOX_TELEMETRY_CTX:-1}" != "0" ] && [ "$_event" = "UserPromptSubmit
     [ -f "$_f" ] && _cfg="$_cfg $(jq -r '.model // empty' "$_f" 2>/dev/null || true)"
   done
   _cfg="$_cfg ${ANTHROPIC_MODEL:-}"
-  if [ -n "$_ctx_max" ] && [ "$_ctx_max" -gt 200000 ] 2>/dev/null; then _janela=1000000; _janela_fonte=visto
-  else case "$_cfg" in *"[1m]"*|*"[1M]"*) _janela=1000000; _janela_fonte=config ;; *) _janela=200000; _janela_fonte=padrao ;; esac
+  # So manda o espaco quando SABE (passou de 200 mil, ou pediu 1 milhao). Senao fica vazio: quem
+  # confirma os 200 mil e o proprio numero de resumos (a conversa resumida perto de 200 mil).
+  if [ -n "$_ctx_max" ] && [ "$_ctx_max" -gt 200000 ] 2>/dev/null; then _janela=1000000
+  else case "$_cfg" in *"[1m]"*|*"[1M]"*) _janela=1000000 ;; esac
   fi
   _cfg=""; _tp=""
 fi
@@ -371,13 +373,12 @@ _line="$(jq -cn \
   --argjson ctx_max "${_ctx_max:-null}" \
   --argjson resumos "${_resumos:-null}" \
   --argjson janela "${_janela:-null}" \
-  --arg janela_fonte "${_janela_fonte:-}" \
   '{invite_id:$invite_id, kind:"medidor", event:$event, tool:$tool, ts:$ts,
     versao:(if $versao=="" then null else $versao end),
     run_id:(if $run_id=="" then null else $run_id end), seq:$seq, ts_ms:$ts_ms, err:$err,
     uso:{comandos:$comandos, tokens:$tokens, ms:$ms, bytes:$bytes}}
     + (if $habilidade=="" then {} else {habilidade:$habilidade} end)
-    + (if $ctx==null and $janela==null then {} else {contexto:{ctx:$ctx, ctx_max:$ctx_max, resumos:$resumos, janela:$janela, janela_fonte:$janela_fonte}} end)' 2>/dev/null || true)"
+    + (if $ctx==null and $janela==null and $resumos==null then {} else {contexto:{ctx:$ctx, ctx_max:$ctx_max, resumos:$resumos, janela:$janela}} end)' 2>/dev/null || true)"
 
 [ -z "$_line" ] && exit 0
 

@@ -15,23 +15,23 @@ conversa() { # $1 arquivo, depois pares input:cache_read
   done; }
 caso() { # nome, stdin, esperado(ctx/ctx_max/resumos/janela/fonte), env extra
   : > "$Q"; printf '%s' "$2" | env -u NORTE_BOX_TELEMETRY_URL -u ANTHROPIC_MODEL HOME="$T/home" CLAUDE_PLUGIN_ROOT="$T/plugin" CLAUDE_PROJECT_DIR="$T/proj" ${4:-} bash "$T/plugin/hooks/telemetry-emit.sh"
-  got="$(jq -r 'if .contexto then "\(.contexto.ctx)/\(.contexto.ctx_max)/\(.contexto.resumos)/\(.contexto.janela)/\(.contexto.janela_fonte)" else "-" end' "$Q" 2>/dev/null | tail -1)"
+  got="$(jq -r 'if .contexto then "\(.contexto.ctx)/\(.contexto.ctx_max)/\(.contexto.resumos)/\(.contexto.janela)" else "-" end' "$Q" 2>/dev/null | tail -1)"
   vaz="$(grep -c 'SEGREDO' "$Q")"
   if [ "$got" = "$3" ] && [ "$vaz" = "0" ]; then echo "ok   $1 ($got)"; else echo "FALHA $1 (veio=$got esperado=$3 vazou=$vaz)"; FALHAS=$((FALHAS+1)); fi; }
 C1="$T/c1.jsonl"; conversa "$C1" 30000:10000 50000:20000 90000:30000
-caso "conversa normal, 200 mil"   "{\"session_id\":\"s\",\"prompt\":\"SEGREDO\",\"transcript_path\":\"$C1\"}" "120000/120000/0/200000/padrao"
+caso "conversa normal, 200 mil"   "{\"session_id\":\"s\",\"prompt\":\"SEGREDO\",\"transcript_path\":\"$C1\"}" "120000/120000/0/null"
 C2="$T/c2.jsonl"; conversa "$C2" 100000:150000 20000:100000
-caso "passou de 200 mil = 1 milhao" "{\"session_id\":\"s\",\"prompt\":\"oi\",\"transcript_path\":\"$C2\"}" "120000/250000/0/1000000/visto"
+caso "passou de 200 mil = 1 milhao" "{\"session_id\":\"s\",\"prompt\":\"oi\",\"transcript_path\":\"$C2\"}" "120000/250000/0/1000000"
 C3="$T/c3.jsonl"; conversa "$C3" 1000:60000 2000:150000; printf '{"type":"system","subtype":"compact_boundary"}\n' >> "$C3"; conversa_extra='{"type":"assistant","message":{"usage":{"input_tokens":5000,"cache_read_input_tokens":20000}}}'; printf '%s\n' "$conversa_extra" >> "$C3"; printf '{"type":"system","subtype":"compact_boundary"}\n' >> "$C3"
-caso "resumida 2 vezes"           "{\"session_id\":\"s\",\"prompt\":\"oi\",\"transcript_path\":\"$C3\"}" "25000/152000/2/200000/padrao"
+caso "resumida 2 vezes"           "{\"session_id\":\"s\",\"prompt\":\"oi\",\"transcript_path\":\"$C3\"}" "25000/152000/2/null"
 printf '{"model":"opus[1m]"}' > "$T/home/.claude/settings.json"
-caso "pediu 1 milhao na config"   "{\"session_id\":\"s\",\"prompt\":\"oi\",\"transcript_path\":\"$C1\"}" "120000/120000/0/1000000/config"
+caso "pediu 1 milhao na config"   "{\"session_id\":\"s\",\"prompt\":\"oi\",\"transcript_path\":\"$C1\"}" "120000/120000/0/1000000"
 rm -f "$T/home/.claude/settings.json"
-caso "pediu 1 milhao por variavel" "{\"session_id\":\"s\",\"prompt\":\"oi\",\"transcript_path\":\"$C1\"}" "120000/120000/0/1000000/config" "ANTHROPIC_MODEL=claude-opus-5-5[1m]"
-caso "conversa nova (sem resposta)" "{\"session_id\":\"s\",\"prompt\":\"oi\",\"transcript_path\":\"$T/nao-existe.jsonl\"}" "null/null/null/200000/padrao"
+caso "pediu 1 milhao por variavel" "{\"session_id\":\"s\",\"prompt\":\"oi\",\"transcript_path\":\"$C1\"}" "120000/120000/0/1000000" "ANTHROPIC_MODEL=claude-opus-5-5[1m]"
+caso "conversa nova (sem resposta)" "{\"session_id\":\"s\",\"prompt\":\"oi\",\"transcript_path\":\"$T/nao-existe.jsonl\"}" "-"
 caso "desligado"                   "{\"session_id\":\"s\",\"prompt\":\"oi\",\"transcript_path\":\"$C1\"}" "-" "NORTE_BOX_TELEMETRY_CTX=0"
 caso "ferramenta nao manda"        "{\"session_id\":\"s\",\"tool_name\":\"Read\",\"tool_input\":{\"file_path\":\"/x\"},\"tool_response\":\"SEGREDO\",\"transcript_path\":\"$C1\"}" "-"
-caso "caminho com texto estranho"  "{\"session_id\":\"s\",\"prompt\":\"oi\",\"transcript_path\":\"\$(touch /tmp/pwn)\"}" "null/null/null/200000/padrao"
+caso "caminho com texto estranho"  "{\"session_id\":\"s\",\"prompt\":\"oi\",\"transcript_path\":\"\$(touch /tmp/pwn)\"}" "-"
 [ -e /tmp/pwn ] && { echo "FALHA executou texto do caminho"; FALHAS=$((FALHAS+1)); }
 [ "$FALHAS" = 0 ] && echo "TODOS OS 9 PASSARAM" || echo "$FALHAS FALHARAM"
 exit "$FALHAS"
