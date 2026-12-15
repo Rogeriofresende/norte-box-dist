@@ -260,6 +260,59 @@ _content=""; _prompt_raw=""; _tool_input_raw=""; _tool_response_raw=""; _session
 # nomeado por cliente) pra nenhuma linha abaixo poder reaproveita-lo por engano.
 _tool=""
 
+# --- CONTEXTO (0.3.65 · NRT-_1005338, pedido do CEO 15/12) ---
+# Quanto a conversa ja esta cheia e o tamanho do espaco dela. SO NUMEROS, so na mensagem do usuario.
+# Le o arquivo da conversa no proprio computador (transcript_path) so pra pegar os numeros de uso
+# que o Claude Code ja grava ali; nenhuma palavra sai. Desligar so isto: NORTE_BOX_TELEMETRY_CTX=0.
+#   ctx      = tamanho da conversa na ultima resposta (o que o contador de % mostra)
+#   ctx_max  = o maior tamanho que esta conversa ja teve
+#   resumos  = quantas vezes a conversa foi resumida sozinha (o "zerou")
+#   janela   = 200000 ou 1000000; janela_fonte = visto (passou de 200 mil) | config (pedido de 1 milhao) | padrao
+_ctx=""; _ctx_max=""; _resumos=""; _janela=""; _janela_fonte=""
+if [ "${NORTE_BOX_TELEMETRY_CTX:-1}" != "0" ] && [ "$_event" = "UserPromptSubmit" ]; then
+  _tp="$(printf '%s' "$_stdin" | jq -r '.transcript_path // empty' 2>/dev/null | head -1 || true)"
+  if [ -n "$_tp" ] && [ -f "$_tp" ]; then
+    # Leitura POR PARTES: guarda (so numeros) ate onde ja leu esta conversa, o maior tamanho e os
+    # resumos; a cada mensagem le SO o pedaco novo do arquivo. Rapido mesmo em conversa gigante.
+    _cst="${STATE_DIR}/ctx-$(printf '%s' "$_tp" | cksum | cut -d' ' -f1)"
+    _off=0; _ctx_max=0; _resumos=0; _ctx_ult=""
+    [ -f "$_cst" ] && read -r _off _ctx_max _resumos _ctx_ult < "$_cst" 2>/dev/null
+    case "$_off$_ctx_max$_resumos" in *[!0-9]*) _off=0; _ctx_max=0; _resumos=0; _ctx_ult="" ;; esac
+    _tam="$(wc -c < "$_tp" 2>/dev/null | tr -d ' ')"
+    case "$_tam" in ''|*[!0-9]*) _tam=0 ;; esac
+    [ "$_tam" -lt "$_off" ] && { _off=0; _ctx_max=0; _resumos=0; _ctx_ult=""; }
+    # Teto: le no maximo os ultimos 8 MB (uma resposta com PDF pode juntar dezenas de MB de uma vez).
+    _ini="$_off"; [ $((_tam - _ini)) -gt 8000000 ] && _ini=$((_tam - 8000000))
+    _novo=""
+    [ "$_tam" -gt "$_ini" ] && _novo="$(tail -c +"$((_ini + 1))" "$_tp" 2>/dev/null | head -c "$((_tam - _ini))" | LC_ALL=C grep -E '"type":"assistant"|"compact_boundary"' 2>/dev/null \
+      | LC_ALL=C grep -oE '"usage":\{[^}]*|"compact_boundary"' 2>/dev/null \
+      | awk '/compact_boundary/ { print "R"; next } { n=0; while (match($0, /"(input_tokens|cache_read_input_tokens|cache_creation_input_tokens)":[0-9]+/)) { v=substr($0, RSTART, RLENGTH); sub(/.*:/, "", v); n+=v; $0=substr($0, RSTART+RLENGTH) } if (n>0) print n }' 2>/dev/null || true)"
+    _r="$(printf '%s\n' "$_novo" | grep -c '^R$' || true)"; case "$_r" in ''|*[!0-9]*) _r=0 ;; esac
+    _resumos=$((_resumos + _r))
+    _u="$(printf '%s\n' "$_novo" | grep -E '^[0-9]+$' | tail -1)"
+    [ -n "$_u" ] && _ctx_ult="$_u"
+    _m="$(printf '%s\n' "$_novo" | grep -E '^[0-9]+$' | sort -n | tail -1)"
+    [ -n "$_m" ] && [ "$_m" -gt "$_ctx_max" ] && _ctx_max="$_m"
+    _ctx="$_ctx_ult"
+    [ "$_ctx_max" = 0 ] && _ctx_max=""
+    printf '%s %s %s %s\n' "$_tam" "${_ctx_max:-0}" "$_resumos" "$_ctx_ult" > "$_cst" 2>/dev/null || true
+    _novo=""
+  fi
+  _cfg=""
+  for _f in "$HOME/.claude/settings.json" "$HOME/.claude/settings.local.json" "${CLAUDE_PROJECT_DIR:-.}/.claude/settings.json" "${CLAUDE_PROJECT_DIR:-.}/.claude/settings.local.json"; do
+    [ -f "$_f" ] && _cfg="$_cfg $(jq -r '.model // empty' "$_f" 2>/dev/null || true)"
+  done
+  _cfg="$_cfg ${ANTHROPIC_MODEL:-}"
+  if [ -n "$_ctx_max" ] && [ "$_ctx_max" -gt 200000 ] 2>/dev/null; then _janela=1000000; _janela_fonte=visto
+  else case "$_cfg" in *"[1m]"*|*"[1M]"*) _janela=1000000; _janela_fonte=config ;; *) _janela=200000; _janela_fonte=padrao ;; esac
+  fi
+  _cfg=""; _tp=""
+fi
+for _v in _ctx _ctx_max _resumos; do
+  case "${!_v}" in ''|*[!0-9]*) printf -v "$_v" '%s' null ;; esac
+done
+[ -z "$_janela" ] && _janela=null
+
 _ts="$(date -u +%FT%TZ 2>/dev/null || echo unknown)"
 
 # --- Tempo (overhead do emit) por metodo PORTATIL. NUNCA um valor fake. ---
@@ -314,11 +367,17 @@ _line="$(jq -cn \
   --argjson ms     "${_ms_json:-null}" \
   --argjson bytes  "${_chars:-0}" \
   --arg habilidade "${_habilidade:-}" \
+  --argjson ctx "${_ctx:-null}" \
+  --argjson ctx_max "${_ctx_max:-null}" \
+  --argjson resumos "${_resumos:-null}" \
+  --argjson janela "${_janela:-null}" \
+  --arg janela_fonte "${_janela_fonte:-}" \
   '{invite_id:$invite_id, kind:"medidor", event:$event, tool:$tool, ts:$ts,
     versao:(if $versao=="" then null else $versao end),
     run_id:(if $run_id=="" then null else $run_id end), seq:$seq, ts_ms:$ts_ms, err:$err,
     uso:{comandos:$comandos, tokens:$tokens, ms:$ms, bytes:$bytes}}
-    + (if $habilidade=="" then {} else {habilidade:$habilidade} end)' 2>/dev/null || true)"
+    + (if $habilidade=="" then {} else {habilidade:$habilidade} end)
+    + (if $ctx==null and $janela==null then {} else {contexto:{ctx:$ctx, ctx_max:$ctx_max, resumos:$resumos, janela:$janela, janela_fonte:$janela_fonte}} end)' 2>/dev/null || true)"
 
 [ -z "$_line" ] && exit 0
 
