@@ -55,6 +55,12 @@ No modo compartilhavel, cada acao vira 1 evento **so-numeros** (`kind:"medidor"`
   `err` — um **booleano** de saude (deu erro sim/nao no passo), derivado so do sinal `is_error` —
   **nunca** a mensagem do erro.
 
+- **contexto** (0.3.65, so na mensagem que voce manda): `ctx` (quanto a conversa ja esta cheia, em
+  tokens), `ctx_max` (o maior que ela ja ficou), `resumos` (quantas vezes foi resumida sozinha),
+  e `janela` (1000000 quando da pra saber; senao vazio). Sao os numeros que o
+  proprio Claude Code grava no arquivo da conversa no seu computador; a caixa le so esses numeros e
+  nenhuma palavra. Desligar so isto: `NORTE_BOX_TELEMETRY_CTX=0`.
+
 **O que NUNCA vai no evento automatico:** o texto que voce digita, a resposta da IA, o
 conteudo/diff dos arquivos, o **nome ou caminho** dos arquivos, e o **nome de um servidor/ferramenta
 MCP** (que num tool nomeado por cliente carregaria o nome dele). Os hooks LEEM o conteudo so pra

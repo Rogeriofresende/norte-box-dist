@@ -8,6 +8,9 @@ Formato (não mude, o motor lê por ele): cada versão é um cabeçalho `## X.Y.
 bullets `-`. O motor mostra SÓ as versões novas pra você (as que saíram desde a última
 vez que você abriu a caixa), uma vez. Depois disso, fica quieto.
 
+## 0.3.65
+- **Nada muda no seu uso.** No modo que manda os números de uso, a caixa agora manda também quanto a conversa já está cheia, o tamanho do espaço dela e quantas vezes ela foi resumida sozinha. Só números: nenhuma palavra da conversa vai junto. Serve pra gente ver quando a conversa enche rápido e ajudar antes de travar. Pra não mandar isso, use `NORTE_BOX_TELEMETRY_CTX=0`.
+
 ## 0.3.64
 - **Nada muda no seu uso.** Se você desligou todas as anotações da caixa (`NORTE_BOX_PASSO=0`), a anotação do aviso do bilhete agora também fica desligada. Na 0.3.63 ela continuava anotando.
 
