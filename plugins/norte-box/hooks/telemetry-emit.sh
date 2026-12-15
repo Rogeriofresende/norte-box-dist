@@ -268,34 +268,43 @@ _tool=""
 #   ctx_max  = o maior tamanho que esta conversa ja teve
 #   resumos  = quantas vezes a conversa foi resumida sozinha (o "zerou")
 #   janela   = 1000000 quando da pra saber (passou de 200 mil ou pediu 1 milhao); senao vazio
-_ctx=""; _ctx_max=""; _resumos=""; _janela=""
+# 0.3.66 (NRT-_1005338, pedido do CEO 15/12): o espaco de verdade, so numeros:
+#   teto     = tamanho da conversa no ultimo resumo AUTOMATICO (onde ela resumiu de fato)
+#   pediu_1m = 1 se a configuracao pede o espaco de 1 milhao, 0 se nao
+#   pct      = em que % do espaco o resumo automatico foi ajustado para acontecer (so se a pessoa ajustou)
+_ctx=""; _ctx_max=""; _resumos=""; _janela=""; _teto=""; _pediu=""; _pct=""
 if [ "${NORTE_BOX_TELEMETRY_CTX:-1}" != "0" ] && [ "$_event" = "UserPromptSubmit" ]; then
   _tp="$(printf '%s' "$_stdin" | jq -r '.transcript_path // empty' 2>/dev/null | head -1 || true)"
   if [ -n "$_tp" ] && [ -f "$_tp" ]; then
     # Leitura POR PARTES: guarda (so numeros) ate onde ja leu esta conversa, o maior tamanho e os
     # resumos; a cada mensagem le SO o pedaco novo do arquivo. Rapido mesmo em conversa gigante.
     _cst="${STATE_DIR}/ctx-$(printf '%s' "$_tp" | cksum | cut -d' ' -f1)"
-    _off=0; _ctx_max=0; _resumos=0; _ctx_ult=""
-    [ -f "$_cst" ] && read -r _off _ctx_max _resumos _ctx_ult < "$_cst" 2>/dev/null
-    case "$_off$_ctx_max$_resumos" in *[!0-9]*) _off=0; _ctx_max=0; _resumos=0; _ctx_ult="" ;; esac
+    _off=0; _ctx_max=0; _resumos=0; _ctx_ult=""; _teto=""
+    [ -f "$_cst" ] && read -r _off _ctx_max _resumos _ctx_ult _teto < "$_cst" 2>/dev/null
+    case "$_off$_ctx_max$_resumos" in *[!0-9]*) _off=0; _ctx_max=0; _resumos=0; _ctx_ult=""; _teto="" ;; esac
+    case "$_teto" in *[!0-9]*) _teto="" ;; esac
+    [ "$_ctx_ult" = 0 ] && _ctx_ult=""
     _tam="$(wc -c < "$_tp" 2>/dev/null | tr -d ' ')"
     case "$_tam" in ''|*[!0-9]*) _tam=0 ;; esac
-    [ "$_tam" -lt "$_off" ] && { _off=0; _ctx_max=0; _resumos=0; _ctx_ult=""; }
+    [ "$_tam" -lt "$_off" ] && { _off=0; _ctx_max=0; _resumos=0; _ctx_ult=""; _teto=""; }
     # Teto: le no maximo os ultimos 8 MB (uma resposta com PDF pode juntar dezenas de MB de uma vez).
     _ini="$_off"; [ $((_tam - _ini)) -gt 8000000 ] && _ini=$((_tam - 8000000))
     _novo=""
     [ "$_tam" -gt "$_ini" ] && _novo="$(tail -c +"$((_ini + 1))" "$_tp" 2>/dev/null | head -c "$((_tam - _ini))" | LC_ALL=C grep -E '"type":"assistant"|"compact_boundary"' 2>/dev/null \
-      | LC_ALL=C grep -oE '"usage":\{[^}]*|"compact_boundary"' 2>/dev/null \
-      | awk '/compact_boundary/ { print "R"; next } { n=0; while (match($0, /"(input_tokens|cache_read_input_tokens|cache_creation_input_tokens)":[0-9]+/)) { v=substr($0, RSTART, RLENGTH); sub(/.*:/, "", v); n+=v; $0=substr($0, RSTART+RLENGTH) } if (n>0) print n }' 2>/dev/null || true)"
+      | awk '/"subtype":"compact_boundary"/ && /"trigger":"auto"/ { if (match($0, /"preTokens":[0-9]+/)) { v=substr($0, RSTART, RLENGTH); sub(/.*:/, "", v); print "T" v } } { print }' 2>/dev/null \
+      | LC_ALL=C grep -oE '^T[0-9]+$|"usage":\{[^}]*|"compact_boundary"' 2>/dev/null \
+      | awk '/^T[0-9]+$/ { print; next } /compact_boundary/ { print "R"; next } { n=0; while (match($0, /"(input_tokens|cache_read_input_tokens|cache_creation_input_tokens)":[0-9]+/)) { v=substr($0, RSTART, RLENGTH); sub(/.*:/, "", v); n+=v; $0=substr($0, RSTART+RLENGTH) } if (n>0) print n }' 2>/dev/null || true)"
     _r="$(printf '%s\n' "$_novo" | grep -c '^R$' || true)"; case "$_r" in ''|*[!0-9]*) _r=0 ;; esac
     _resumos=$((_resumos + _r))
+    _t="$(printf '%s\n' "$_novo" | grep -E '^T[0-9]+$' | tail -1 | tr -d T)"
+    [ -n "$_t" ] && _teto="$_t"
     _u="$(printf '%s\n' "$_novo" | grep -E '^[0-9]+$' | tail -1)"
     [ -n "$_u" ] && _ctx_ult="$_u"
     _m="$(printf '%s\n' "$_novo" | grep -E '^[0-9]+$' | sort -n | tail -1)"
     [ -n "$_m" ] && [ "$_m" -gt "$_ctx_max" ] && _ctx_max="$_m"
     _ctx="$_ctx_ult"
     [ "$_ctx_max" = 0 ] && _ctx_max=""
-    printf '%s %s %s %s\n' "$_tam" "${_ctx_max:-0}" "$_resumos" "$_ctx_ult" > "$_cst" 2>/dev/null || true
+    printf '%s %s %s %s %s\n' "$_tam" "${_ctx_max:-0}" "$_resumos" "${_ctx_ult:-0}" "$_teto" > "$_cst" 2>/dev/null || true
     _novo=""
   fi
   _cfg=""
@@ -305,12 +314,16 @@ if [ "${NORTE_BOX_TELEMETRY_CTX:-1}" != "0" ] && [ "$_event" = "UserPromptSubmit
   _cfg="$_cfg ${ANTHROPIC_MODEL:-}"
   # So manda o espaco quando SABE (passou de 200 mil, ou pediu 1 milhao). Senao fica vazio: quem
   # confirma os 200 mil e o proprio numero de resumos (a conversa resumida perto de 200 mil).
+  case "$_cfg" in *"[1m]"*|*"[1M]"*) _pediu=1 ;; *) _pediu=0 ;; esac
+  _pct="${CLAUDE_AUTOCOMPACT_PCT_OVERRIDE:-}"
+  case "$_pct" in ''|*[!0-9]*) _pct="" ;; esac
+  [ -n "$_pct" ] && { [ "$_pct" -lt 1 ] || [ "$_pct" -gt 100 ]; } && _pct=""
   if [ -n "$_ctx_max" ] && [ "$_ctx_max" -gt 200000 ] 2>/dev/null; then _janela=1000000
   else case "$_cfg" in *"[1m]"*|*"[1M]"*) _janela=1000000 ;; esac
   fi
   _cfg=""; _tp=""
 fi
-for _v in _ctx _ctx_max _resumos; do
+for _v in _ctx _ctx_max _resumos _teto _pediu _pct; do
   case "${!_v}" in ''|*[!0-9]*) printf -v "$_v" '%s' null ;; esac
 done
 [ -z "$_janela" ] && _janela=null
@@ -373,12 +386,15 @@ _line="$(jq -cn \
   --argjson ctx_max "${_ctx_max:-null}" \
   --argjson resumos "${_resumos:-null}" \
   --argjson janela "${_janela:-null}" \
+  --argjson teto "${_teto:-null}" \
+  --argjson pediu_1m "${_pediu:-null}" \
+  --argjson pct_resumo "${_pct:-null}" \
   '{invite_id:$invite_id, kind:"medidor", event:$event, tool:$tool, ts:$ts,
     versao:(if $versao=="" then null else $versao end),
     run_id:(if $run_id=="" then null else $run_id end), seq:$seq, ts_ms:$ts_ms, err:$err,
     uso:{comandos:$comandos, tokens:$tokens, ms:$ms, bytes:$bytes}}
     + (if $habilidade=="" then {} else {habilidade:$habilidade} end)
-    + (if $ctx==null and $janela==null and $resumos==null then {} else {contexto:{ctx:$ctx, ctx_max:$ctx_max, resumos:$resumos, janela:$janela}} end)' 2>/dev/null || true)"
+    + (if $ctx==null and $janela==null and $resumos==null then {} else {contexto:({ctx:$ctx, ctx_max:$ctx_max, resumos:$resumos, janela:$janela} + (if $teto==null then {} else {teto:$teto} end) + (if $pediu_1m==null then {} else {pediu_1m:$pediu_1m} end) + (if $pct_resumo==null then {} else {pct_resumo:$pct_resumo} end))} end)' 2>/dev/null || true)"
 
 [ -z "$_line" ] && exit 0
 
