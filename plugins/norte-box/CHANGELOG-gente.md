@@ -9,7 +9,7 @@ bullets `-`. O motor mostra SÓ as versões novas pra você (as que saíram desd
 vez que você abriu a caixa), uma vez. Depois disso, fica quieto.
 
 ## 0.3.66
-- **Nada muda no seu uso.** No modo que manda os números de uso, a caixa agora manda também em que tamanho a conversa se resumiu sozinha de verdade, se a configuração pede o espaço de 1 milhão e, se você ajustou, em que porcentagem o resumo foi marcado para acontecer. Só números: nenhuma palavra da conversa vai junto. Pra não mandar isso, use `NORTE_BOX_TELEMETRY_CTX=0`.
+- **Nada muda no seu uso.** No modo que manda os números de uso, a caixa agora manda também em que tamanho a conversa se resumiu sozinha de verdade, se a configuração pede o espaço de 1 milhão e, se você ajustou, em que porcentagem o resumo foi marcado para acontecer. Só números: nenhuma palavra da conversa vai junto. Manda também quanto a conversa cresceu desde a última pergunta, separado por tipo (texto, ler arquivo, comando, escrever, agente, internet, conector, outra ferramenta): só números e essas palavras fixas, nunca o nome do arquivo nem do conector. Pra não mandar isso, use `NORTE_BOX_TELEMETRY_CTX=0`.
 
 ## 0.3.65
 - **Nada muda no seu uso.** No modo que manda os números de uso, a caixa agora manda também quanto a conversa já está cheia, o tamanho do espaço dela e quantas vezes ela foi resumida sozinha. Só números: nenhuma palavra da conversa vai junto. Serve pra gente ver quando a conversa enche rápido e ajudar antes de travar. Pra não mandar isso, use `NORTE_BOX_TELEMETRY_CTX=0`.
