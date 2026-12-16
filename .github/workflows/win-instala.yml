@@ -245,6 +245,15 @@ jobs:
           done
           echo "OK: superpowers + convite (recusa limpa) + doctor Instalado verdes no Windows."
 
+      - name: Caixa 0.3.66 conta o contexto no Windows (mesmo teste do Mac)
+        shell: bash
+        run: |
+          # Roda no Git Bash do Windows o teste da conta de contexto (tamanho, teto, peso por tipo).
+          # So numeros; nenhum nome de arquivo ou conector sai. Conversa #16169, NRT-_1005338.
+          [ -f plugins/norte-box/testar-contexto-0366.sh ] || { echo "sem teste 0366 nesta versao"; exit 0; }
+          command -v jq || { echo "::error::jq ausente no Windows"; exit 1; }
+          bash plugins/norte-box/testar-contexto-0366.sh
+
       - name: Resumo
         shell: bash
         run: |
