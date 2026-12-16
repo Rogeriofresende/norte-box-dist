@@ -2,6 +2,7 @@
 # Teste da caixa 0.3.53 (todas as etapas do /obrigado marcadas pelo PROGRAMA) — roda SÓ no Mac,
 # num HOME de mentira; nada publicado. Compara com a 0.3.52 (commit f1edd1e).
 set -u
+export NORTE_CONSENT_VERSION="${NORTE_CONSENT_VERSION:-5}"  # 0.3.67: este teste antigo monta a casa com o termo 5
 NOVO=~/norte-box-dist-nrt995031/plugins/norte-box
 T=/tmp/nb0353/run-$(date +%s)
 N=0

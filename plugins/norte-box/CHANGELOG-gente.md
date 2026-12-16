@@ -8,6 +8,11 @@ Formato (não mude, o motor lê por ele): cada versão é um cabeçalho `## X.Y.
 bullets `-`. O motor mostra SÓ as versões novas pra você (as que saíram desde a última
 vez que você abriu a caixa), uma vez. Depois disso, fica quieto.
 
+## 0.3.67
+- **O termo de uso mudou (versão 6), com uma única novidade:** em cada pedido, a Norte passa a ver o nome do modelo de IA que respondeu (por exemplo, `claude-opus-5-5`). Só o nome: nunca o texto da sua pergunta nem da resposta. Serve pra mostrar ao escritório quanto usou de cada modelo.
+- Quem já tinha aceitado o termo anterior vê o pedido de novo aceite **uma vez só**. Pra aceitar, rode `/norte:consent` e responda "sim" (leva menos de 1 minuto).
+- **Até você aceitar, a caixa funciona normalmente.** Só o medidor de uso fica parado; nada do seu trabalho é afetado.
+
 ## 0.3.66
 - **Nada muda no seu uso.** No modo que manda os números de uso, a caixa agora manda também em que tamanho a conversa se resumiu sozinha de verdade, se a configuração pede o espaço de 1 milhão e, se você ajustou, em que porcentagem o resumo foi marcado para acontecer. Só números: nenhuma palavra da conversa vai junto. Manda também quanto a conversa cresceu desde a última pergunta, separado por tipo (texto, ler arquivo, comando, escrever, agente, internet, conector, outra ferramenta): só números e essas palavras fixas, nunca o nome do arquivo nem do conector. Pra não mandar isso, use `NORTE_BOX_TELEMETRY_CTX=0`.
 

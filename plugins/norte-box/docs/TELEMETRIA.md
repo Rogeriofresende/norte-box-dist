@@ -1,7 +1,7 @@
 # Termo de Privacidade e Uso de Dados — MEDIDOR de uso + compartilhar sessao (Modelo A — texto honesto)
 
 Este documento e o detalhamento completo do **Termo de Privacidade e Uso de Dados** do Norte-box
-(o mesmo que voce aceita em `/norte:consent`, versao 5, Modelo A).
+(o mesmo que voce aceita em `/norte:consent`, versao 6, Modelo A).
 
 O Norte-box e um pacote FECHADO por convite que usa o Claude da Norte. **Por padrao a Norte NAO
 ve o seu trabalho** — so recebe um MEDIDOR de uso (numeros), pra cobrar de forma justa. O
@@ -53,7 +53,13 @@ No modo compartilhavel, cada acao vira 1 evento **so-numeros** (`kind:"medidor"`
   (o "filme"). **Nao** e a sessao crua nem indexa nada seu — e um hash irreversivel; `seq` — a ordem
   do passo dentro da sessao (1, 2, 3...); `ts_ms` — o instante em ms (pra medir demora entre passos);
   `err` — um **booleano** de saude (deu erro sim/nao no passo), derivado so do sinal `is_error` —
-  **nunca** a mensagem do erro.
+  **nunca** a mensagem do erro;
+- `modelo` (desde 0.3.67, termo versao 6) — so no evento de fecho do pedido (`AssistantResponse`):
+  o NOME tecnico do modelo de IA que respondeu (ex `claude-opus-5-5`), lido do campo `model` da
+  mesma resposta que foi medida. Serve pra mostrar ao escritorio quanto usou de cada modelo. Passa
+  por um filtro: so letras minusculas, numeros, ponto, hifen e sublinhado, ate 64 caracteres;
+  qualquer outra coisa (ou resposta sem texto) vira `null`. **Nunca** o texto da pergunta nem da
+  resposta.
 
 - **contexto** (0.3.65, so na mensagem que voce manda): `ctx` (quanto a conversa ja esta cheia, em
   tokens), `ctx_max` (o maior que ela ja ficou), `resumos` (quantas vezes foi resumida sozinha),
@@ -67,8 +73,8 @@ MCP** (que num tool nomeado por cliente carregaria o nome dele). Os hooks LEEM o
 **medir o tamanho** (contar bytes/tokens pro custo) e o descartam no mesmo passo, e colapsam o
 nome da ferramenta num rotulo generico ANTES de montar o evento — o texto e o nome-por-cliente
 nunca entram na linha da fila (`telemetry-queue.jsonl`) nem no POST. Confira por `head` na fila:
-so aparece `uso`/`event`/`tool`/`ts`/`invite_id`/`kind`/`versao`/`run_id`/`seq`/`ts_ms`/`err` —
-todos numero, id-opaco ou booleano; nenhum campo de conteudo e nenhum nome cru de MCP.
+so aparece `uso`/`event`/`tool`/`ts`/`invite_id`/`kind`/`versao`/`run_id`/`seq`/`ts_ms`/`err`/`modelo` —
+todos numero, id-opaco, booleano ou nome de modelo; nenhum campo de conteudo e nenhum nome cru de MCP.
 
 O `invite_id` e **derivado no servidor do token que autentica o envio** — nao do que o cliente
 escreve no corpo — entao ninguem grava evento se passando por outra pessoa.

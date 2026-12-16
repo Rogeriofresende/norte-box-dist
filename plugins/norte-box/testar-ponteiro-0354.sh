@@ -3,6 +3,7 @@
 # mentira; nada publicado. Compara a 0.3.53 publicada (origin/main 12837db) com a de agora.
 # Pergunta: o passo "ponteiro" diz se o ULTIMO.md APONTA pro bilhete salvo (não se o texto é igual)?
 set -u
+export NORTE_CONSENT_VERSION="${NORTE_CONSENT_VERSION:-5}"  # 0.3.67: este teste antigo monta a casa com o termo 5
 NOVO=~/norte-box-dist-nrt995031/plugins/norte-box
 T=/tmp/nb0354/run-$(date +%s)
 N=0
