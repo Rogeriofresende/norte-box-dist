@@ -3,6 +3,7 @@
 T="$(mktemp -d /tmp/nbaviso.XXXXXX)"; CX="${NB_CAIXA:-$(cd "$(dirname "$0")" && pwd)}"; RODADA="${RODADA:-$(date +%s)}"
 unset NORTE_SEAT NORTE_SEAT_AUTO NORTE_BOX_PASSO NORTE_BILHETE_OFERTA CLAUDE_PLUGIN_ROOT
 export CLAUDE_CODE_SESSION_ID="sess-teste-aviso"
+export NORTE_CONSENT_VERSION="${NORTE_CONSENT_VERSION:-5}"  # 0.3.67: este teste antigo monta a casa com o termo 5
 prep() { # $1 = nome do cenario (pasta nova a cada rodada, nunca apaga nada)
   H="$T/run-$RODADA/$1/home"; P="$T/run-$RODADA/$1/proj"; mkdir -p "$H/.norte-box" "$P/norte-out/handoffs"
   echo compartilhavel > "$H/.norte-box/modo"

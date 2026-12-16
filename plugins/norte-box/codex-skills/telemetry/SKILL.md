@@ -39,7 +39,7 @@ fi
 ```
 
 Explique em 1 linha: cada linha = 1 evento do MEDIDOR (`kind:"medidor"`), SO numeros de uso
-(`uso:{comandos,tokens,ms,bytes}` + tipo do evento + nome da ferramenta) — NENHUM texto do seu
+(`uso:{comandos,tokens,ms,bytes}` + tipo do evento + nome da ferramenta + nome do modelo que respondeu, ex `claude-opus-5-5`) — NENHUM texto do seu
 trabalho. O envio pro servidor so acontece se `NORTE_BOX_TELEMETRY_URL` estiver setada e o modo
 for compartilhavel com aceite.
 

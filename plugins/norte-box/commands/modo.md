@@ -102,7 +102,7 @@ STATE="$HOME/.norte-box"; mkdir -p "$STATE"
 HAS_CONSENT=0
 if [ -f "$STATE/consent.json" ] && command -v jq >/dev/null 2>&1; then
   V="$(jq -r '.versao // empty' "$STATE/consent.json" 2>/dev/null)"
-  [ "$V" = "5" ] && HAS_CONSENT=1
+  [ "$V" = "6" ] && HAS_CONSENT=1
 fi
 HAS_TOKEN=0
 if [ -f "$STATE/identity.json" ] && command -v jq >/dev/null 2>&1; then

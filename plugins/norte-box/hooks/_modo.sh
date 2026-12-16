@@ -40,7 +40,7 @@ _norte_modo_compartilhavel() {
 # Versao vigente do termo (Modelo A: numeros por padrao). consent.md grava consent.json com
 # .versao == esta string. Se o termo mudar de versao, mude AQUI (fonte unica): so o aceite da
 # versao corrente libera o envio (do MEDIDOR — o conteudo nunca sobe automatico, ver telemetry-emit.sh).
-NORTE_CONSENT_VERSION="${NORTE_CONSENT_VERSION:-5}"
+NORTE_CONSENT_VERSION="${NORTE_CONSENT_VERSION:-6}"
 
 # _norte_consent_aceito — retorna 0 SO se o consent foi aceito NA VERSAO VIGENTE do termo.
 # Le $HOME/.norte-box/consent.json e exige .versao == "$NORTE_CONSENT_VERSION" (string).

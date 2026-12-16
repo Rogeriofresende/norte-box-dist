@@ -2,6 +2,7 @@
 # Teste do conserto 0.3.53 (NRT-_996894): ABRIR a conversa (hook bilhete-oferta) NAO marca "achou_bilhete";
 # usar o /norte-retomar de verdade (skill chama nb-retomar-alvo) continua marcando. Roda num HOME de mentira.
 set -u
+export NORTE_CONSENT_VERSION="${NORTE_CONSENT_VERSION:-5}"  # 0.3.67: este teste antigo monta a casa com o termo 5
 NOVO=~/norte-box-dist-nrt995031/plugins/norte-box
 T=/tmp/nb0353oferta/run-$(date +%s); mkdir -p "$T"
 PASS=0; FAIL=0

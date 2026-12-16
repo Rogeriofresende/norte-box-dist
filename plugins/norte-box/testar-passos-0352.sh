@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Teste da caixa 0.3.52 (marca passos) — roda SÓ no Mac, num HOME de mentira; nada publicado.
 set -u
+export NORTE_CONSENT_VERSION="${NORTE_CONSENT_VERSION:-5}"  # 0.3.67: este teste antigo monta a casa com o termo 5
 NOVO=~/norte-box-dist-nrt995031/plugins/norte-box
 T=/tmp/nb0352/run-$(date +%s)
 N=0

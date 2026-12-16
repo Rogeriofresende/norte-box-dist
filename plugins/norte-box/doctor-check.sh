@@ -250,11 +250,11 @@ HAS_URL=0
 # no .env) -> /norte:doctor ANTES do convite/consent. Nesse ponto o arquivo `modo` ainda nem
 # nasceu (so nasce no consent), entao o modo e privado (default) E o .env ja tem URL. Isso NAO e
 # defeito: e o estado NORMAL pos-bootstrap-pre-consent. A URL no disco aqui e INOCUA — o gate
-# _norte_pode_enviar exige modo compartilhavel E consent v5, entao nada envia. So depois do consent
+# _norte_pode_enviar exige modo compartilhavel E consent na versao vigente, entao nada envia. So depois do consent
 # a regra antiga (privado + URL = incoerencia) volta a valer: ai a URL residual sinaliza que a
 # reversao pra privado nao limpou (furo BAIXA #2, ja consertado no /norte:modo).
 ONBOARDING_COMPLETO=0
-_NC_VER="${NORTE_CONSENT_VERSION:-5}"
+_NC_VER="${NORTE_CONSENT_VERSION:-6}"
 if [ -f "$STATE/consent.json" ]; then
   if command -v jq >/dev/null 2>&1; then
     jq -e --arg v "$_NC_VER" '.versao == $v' "$STATE/consent.json" >/dev/null 2>&1 && ONBOARDING_COMPLETO=1
