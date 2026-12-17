@@ -199,6 +199,34 @@ if [ -n "$_session_raw" ]; then
     _run_id="$(printf '%s' "$_session_raw" | sha256sum 2>/dev/null | cut -c1-16)"
   fi
 fi
+# --- conversa (0.3.67, CEO 17/12): o NUMERO ▲N que a pessoa ve na barra (contador local
+#     ~/.norte-box/conversas.map, session_id -> N, o mesmo da norte-statusline). Sobe SO o numero
+#     (inteiro pequeno), nunca o session_id. So na mensagem do usuario. Sem numero ainda (barra
+#     desligada ou 1a mensagem antes da barra), atribui o proximo N com a MESMA regra e a mesma
+#     trava da barra, entao a barra mostra o mesmo numero depois. Qualquer falha -> sem numero. ---
+_conversa="null"
+if [ "${_event:-}" = "UserPromptSubmit" ] && [ -n "$_session_raw" ] && [ "${NORTE_BOX_CONVERSA:-1}" != "0" ]; then
+  _cmap="${STATE_DIR}/conversas.map"; _clock="${STATE_DIR}/conversas.map.lock"; _cn=""
+  [ -f "$_cmap" ] && _cn="$(awk -F '\t' -v s="$_session_raw" '$1==s {print $2; exit}' "$_cmap" 2>/dev/null || true)"
+  if [ -z "$_cn" ] && mkdir -p "$STATE_DIR" 2>/dev/null; then
+    _ci=0; _cl=""
+    while [ "$_ci" -lt 10 ]; do
+      if mkdir "$_clock" 2>/dev/null; then _cl=1; break; fi
+      _ci=$((_ci + 1)); sleep 0.1 2>/dev/null || true
+    done
+    if [ -n "$_cl" ]; then
+      [ -f "$_cmap" ] && _cn="$(awk -F '\t' -v s="$_session_raw" '$1==s {print $2; exit}' "$_cmap" 2>/dev/null || true)"
+      if [ -z "$_cn" ]; then
+        _cmax="$(awk -F '\t' 'BEGIN{m=0} $2 ~ /^[0-9]+$/ && $2+0>m {m=$2+0} END{print m}' "$_cmap" 2>/dev/null || printf '0')"
+        case "$_cmax" in ''|*[!0-9]*) _cmax=0 ;; esac
+        _cn=$((_cmax + 1))
+        printf '%s\t%s\n' "$_session_raw" "$_cn" >> "$_cmap" 2>/dev/null || _cn=""
+      fi
+      rmdir "$_clock" 2>/dev/null || true
+    fi
+  fi
+  case "$_cn" in ''|*[!0-9]*) _conversa="null" ;; *) _conversa="$_cn" ;; esac
+fi
 # seq: contador por-run num arquivo nomeado pelo HASH (nunca o id cru; respeita "so escreve em
 # $HOME/.norte-box"). 2 sessoes paralelas nao se atropelam (arquivo separado por run). O emit e o
 # stop compartilham este contador -> o fecho do turno ganha o maior seq. I/O falho -> seq null.
@@ -446,11 +474,13 @@ _line="$(jq -cn \
   --argjson pediu_1m "${_pediu:-null}" \
   --argjson pct_resumo "${_pct:-null}" \
   --arg peso "${_peso:-}" \
+  --argjson conversa "${_conversa:-null}" \
   '{invite_id:$invite_id, kind:"medidor", event:$event, tool:$tool, ts:$ts,
     versao:(if $versao=="" then null else $versao end),
     run_id:(if $run_id=="" then null else $run_id end), seq:$seq, ts_ms:$ts_ms, err:$err,
     uso:{comandos:$comandos, tokens:$tokens, ms:$ms, bytes:$bytes}}
     + (if $habilidade=="" then {} else {habilidade:$habilidade} end)
+    + (if $conversa==null then {} else {conversa:$conversa} end)
     + (if $ctx==null and $janela==null and $resumos==null then {} else {contexto:({ctx:$ctx, ctx_max:$ctx_max, resumos:$resumos, janela:$janela} + (if $teto==null then {} else {teto:$teto} end) + (if $pediu_1m==null then {} else {pediu_1m:$pediu_1m} end) + (if $pct_resumo==null then {} else {pct_resumo:$pct_resumo} end)
       + (if $peso=="" then {} else {peso:($peso | split(" ") | map(tonumber) as $v | {texto:$v[0], ler:$v[1], comando:$v[2], escrever:$v[3], agente:$v[4], internet:$v[5], conector:$v[6], outra:$v[7]})} end))} end)' 2>/dev/null || true)"
 
