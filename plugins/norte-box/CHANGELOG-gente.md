@@ -8,6 +8,9 @@ Formato (não mude, o motor lê por ele): cada versão é um cabeçalho `## X.Y.
 bullets `-`. O motor mostra SÓ as versões novas pra você (as que saíram desde a última
 vez que você abriu a caixa), uma vez. Depois disso, fica quieto.
 
+## 0.3.67
+- **Nada muda no seu uso.** No modo que manda os números de uso, a caixa agora manda também o número ▲ da conversa que você já vê na barra (só o número, nunca o nome nem o conteúdo da conversa). Assim dá para olhar cada conversa separada. Pra não mandar isso, use `NORTE_BOX_CONVERSA=0`.
+
 ## 0.3.66
 - **Nada muda no seu uso.** No modo que manda os números de uso, a caixa agora manda também em que tamanho a conversa se resumiu sozinha de verdade, se a configuração pede o espaço de 1 milhão e, se você ajustou, em que porcentagem o resumo foi marcado para acontecer. Só números: nenhuma palavra da conversa vai junto. Manda também quanto a conversa cresceu desde a última pergunta, separado por tipo (texto, ler arquivo, comando, escrever, agente, internet, conector, outra ferramenta): só números e essas palavras fixas, nunca o nome do arquivo nem do conector. Pra não mandar isso, use `NORTE_BOX_TELEMETRY_CTX=0`.
 

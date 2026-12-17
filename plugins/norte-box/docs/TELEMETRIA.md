@@ -61,6 +61,11 @@ No modo compartilhavel, cada acao vira 1 evento **so-numeros** (`kind:"medidor"`
   proprio Claude Code grava no arquivo da conversa no seu computador; a caixa le so esses numeros e
   nenhuma palavra. Desligar so isto: `NORTE_BOX_TELEMETRY_CTX=0`.
 
+- **conversa** (0.3.67, so na mensagem que voce manda): o numero ▲N que voce ve na barra (o contador
+  local em `~/.norte-box/conversas.map`). So o numero inteiro — o codigo da sessao nunca sobe. Se a
+  conversa ainda nao tem numero, a caixa da o proximo com a mesma regra da barra. Desligar so isto:
+  `NORTE_BOX_CONVERSA=0`.
+
 **O que NUNCA vai no evento automatico:** o texto que voce digita, a resposta da IA, o
 conteudo/diff dos arquivos, o **nome ou caminho** dos arquivos, e o **nome de um servidor/ferramenta
 MCP** (que num tool nomeado por cliente carregaria o nome dele). Os hooks LEEM o conteudo so pra
