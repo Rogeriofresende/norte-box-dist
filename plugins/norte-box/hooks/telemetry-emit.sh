@@ -281,6 +281,37 @@ if [ "${NORTE_BOX_TELEMETRY_HAB:-1}" != "0" ]; then
   fi
   _hab_raw=""
 fi
+# --- NOME DA HABILIDADE E DO CONECTOR (0.3.68 · NRT-_1005338, pedido do CEO 18/12) ---
+# So o NOME, nunca o que foi pedido, os argumentos ou a resposta. Nome PUBLICO (lista fixa:
+# conectores oficiais claude_ai_* e alguns publicos; habilidades publicas conhecidas) vai como esta.
+# Nome fora da lista (pode ser criado pelo cliente, ex. com nome de pessoa) NUNCA sai: vira
+# "outro-" + 6 letras de um resumo (hash) do nome, so para contar quantas diferentes existem.
+# Desliga: NORTE_BOX_PESO_NOME=0.
+_nome=""
+_nb_hash6() { printf '%s' "$1" | { sha256sum 2>/dev/null || shasum -a 256 2>/dev/null; } | cut -c1-6; }
+if [ "${NORTE_BOX_PESO_NOME:-1}" != "0" ] && [ "$_event" = "PostToolUse" ]; then
+  _nr=""
+  case "$_tool" in
+    mcp__*)
+      _nr="$(printf '%s' "$_tool" | awk -F'__' '{print tolower($2)}' | tr -cd 'a-z0-9._-' | cut -c1-40)"
+      case "$_nr" in
+        claude_ai_*|github|context7|playwright|filesystem|fetch|memory|sequential-thinking|notion|slack|gmail|google-drive|google_drive|linear|sentry|puppeteer|brave-search|exa|perplexity|jusbrasil|datajud) _nome="conector:$_nr" ;;
+        '') _nome="conector:outro" ;;
+        *) _h="$(_nb_hash6 "$_nr")"; _nome="conector:outro-${_h:-x}" ;;
+      esac ;;
+    Skill)
+      _nr="$(printf '%s' "$_tool_input_raw" | jq -r '.skill // empty' 2>/dev/null | head -1 | tr 'A-Z' 'a-z' | cut -c1-64)"
+      _nr="${_nr#/}"
+      case "$_nr" in
+        '') _nome="habilidade:outra" ;;
+        norte:*|norte-box:*|▲-*|superpowers:*|anthropic-skills:*|document-skills:*|example-skills:*|pdf|docx|xlsx|pptx|skill-creator|canvas-design|algorithmic-art|brand-guidelines|frontend-design|webapp-testing|mcp-builder|theme-factory|internal-comms|slack-gif-creator|doc-coauthoring|claude-api|dataviz|code-review|simplify|security-review|init|loop|schedule|update-config)
+          case "$_nr" in *[!a-z0-9:._▲-]*) _h="$(_nb_hash6 "$_nr")"; _nome="habilidade:outra-${_h:-x}" ;; *) _nome="habilidade:$_nr" ;; esac ;;
+        *) _h="$(_nb_hash6 "$_nr")"; _nome="habilidade:outra-${_h:-x}" ;;
+      esac ;;
+  esac
+  _nr=""; _h=""
+fi
+
 # Descarta o texto EXPLICITAMENTE assim que o tamanho foi medido (defesa em profundidade:
 # garante que nenhuma linha abaixo possa reaproveitar o conteudo por engano).
 _content=""; _prompt_raw=""; _tool_input_raw=""; _tool_response_raw=""; _session_raw=""
@@ -485,6 +516,7 @@ _line="$(jq -cn \
   --argjson ms     "${_ms_json:-null}" \
   --argjson bytes  "${_chars:-0}" \
   --arg habilidade "${_habilidade:-}" \
+  --arg nome "${_nome:-}" \
   --argjson ctx "${_ctx:-null}" \
   --argjson ctx_max "${_ctx_max:-null}" \
   --argjson resumos "${_resumos:-null}" \
@@ -500,6 +532,7 @@ _line="$(jq -cn \
     run_id:(if $run_id=="" then null else $run_id end), seq:$seq, ts_ms:$ts_ms, err:$err,
     uso:{comandos:$comandos, tokens:$tokens, ms:$ms, bytes:$bytes}}
     + (if $habilidade=="" then {} else {habilidade:$habilidade} end)
+    + (if $nome=="" then {} else {nome:$nome} end)
     + (if $conversa==null then {} else {conversa:$conversa} end)
     + (if $ctx==null and $janela==null and $resumos==null then {} else {contexto:({ctx:$ctx, ctx_max:$ctx_max, resumos:$resumos, janela:$janela} + (if $teto==null then {} else {teto:$teto} end) + (if $pediu_1m==null then {} else {pediu_1m:$pediu_1m} end) + (if $pct_resumo==null then {} else {pct_resumo:$pct_resumo} end)
       + (if $peso=="" then {} else {peso:($peso | split(" ") | map(tonumber) as $v | {texto:$v[0], ler:$v[1], comando:$v[2], escrever:$v[3], agente:$v[4], internet:$v[5], conector:$v[6], outra:$v[7]})} end)
