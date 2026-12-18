@@ -254,6 +254,15 @@ jobs:
           command -v jq || { echo "::error::jq ausente no Windows"; exit 1; }
           bash plugins/norte-box/testar-contexto-0366.sh
 
+      - name: Caixa 0.3.68 manda so o nome de habilidade e conector no Windows (mesmo teste do Mac)
+        shell: bash
+        run: |
+          # Nome publico vai como e; nome criado pelo cliente vira codigo com sal local; nada do pedido vaza.
+          # Conversa #16169, NRT-_1005338.
+          [ -f plugins/norte-box/testar-nomes-0368.sh ] || { echo "sem teste 0368 nesta versao"; exit 0; }
+          bash plugins/norte-box/testar-nomes-0368.sh
+          bash plugins/norte-box/testar-habilidade.sh
+
       - name: Resumo
         shell: bash
         run: |
