@@ -288,25 +288,36 @@ fi
 # "outro-" + 6 letras de um resumo (hash) do nome, so para contar quantas diferentes existem.
 # Desliga: NORTE_BOX_PESO_NOME=0.
 _nome=""
-_nb_hash6() { printf '%s' "$1" | { sha256sum 2>/dev/null || shasum -a 256 2>/dev/null; } | cut -c1-6; }
+# Resumo com SAL secreto desta instalacao (fica so neste computador): sem o sal ninguem testa nomes
+# conhecidos para descobrir o original; serve so para contar quantos nomes diferentes existem aqui.
+_nb_sal_f="${STATE_DIR}/nome-sal"
+if [ ! -s "$_nb_sal_f" ] && [ "${NORTE_BOX_PESO_NOME:-1}" != "0" ]; then
+  ( umask 077; { head -c 32 /dev/urandom 2>/dev/null | od -An -tx1 2>/dev/null | tr -d ' \n'; } > "$_nb_sal_f" ) 2>/dev/null || true
+fi
+_nb_sal="$(cat "$_nb_sal_f" 2>/dev/null || true)"
+_nb_hash6() { [ -n "$_nb_sal" ] || return 0; printf '%s|%s' "$_nb_sal" "$1" | { sha256sum 2>/dev/null || shasum -a 256 2>/dev/null; } | cut -c1-12; }
 if [ "${NORTE_BOX_PESO_NOME:-1}" != "0" ] && [ "$_event" = "PostToolUse" ]; then
   _nr=""
   case "$_tool" in
     mcp__*)
       _nr="$(printf '%s' "$_tool" | awk -F'__' '{print tolower($2)}' | tr -cd 'a-z0-9._-' | cut -c1-40)"
       case "$_nr" in
-        claude_ai_*|github|context7|playwright|filesystem|fetch|memory|sequential-thinking|notion|slack|gmail|google-drive|google_drive|linear|sentry|puppeteer|brave-search|exa|perplexity|jusbrasil|datajud) _nome="conector:$_nr" ;;
+        claude_ai_gmail|claude_ai_google_drive|claude_ai_google_calendar|claude_ai_slack|claude_ai_notion|claude_ai_asana|claude_ai_linear|claude_ai_atlassian|claude_ai_canva|claude_ai_box|claude_ai_hubspot|claude_ai_intercom|claude_ai_stripe|claude_ai_zapier|claude_ai_cloudflare|claude_ai_sentry|claude_ai_vercel|claude_ai_figma|claude_ai_monday|claude_ai_clickup|claude_ai_airtable|claude_ai_dropbox|claude_ai_microsoft_365|github|context7|playwright|filesystem|fetch|memory|sequential-thinking|notion|slack|gmail|google-drive|google_drive|linear|sentry|puppeteer|brave-search|exa|perplexity|jusbrasil|datajud) _nome="conector:$_nr" ;;
         '') _nome="conector:outro" ;;
-        *) _h="$(_nb_hash6 "$_nr")"; _nome="conector:outro-${_h:-x}" ;;
+        *) _h="$(_nb_hash6 "$_nr")"; _nome="conector:outro${_h:+-$_h}" ;;
       esac ;;
     Skill)
       _nr="$(printf '%s' "$_tool_input_raw" | jq -r '.skill // empty' 2>/dev/null | head -1 | tr 'A-Z' 'a-z' | cut -c1-64)"
       _nr="${_nr#/}"
+      _nb_root="${CLAUDE_PLUGIN_ROOT:-$(cd "$(dirname "$0")/.." 2>/dev/null && pwd)}"
+      _nb_curto="${_nr#norte-box:}"; _nb_curto="${_nb_curto#norte:}"; _nb_curto="${_nb_curto#▲-}"; _nb_ok=0
+      if [ "$_nb_curto" != "$_nr" ] && { [ -d "$_nb_root/skills/$_nb_curto" ] || [ -f "$_nb_root/commands/$_nb_curto.md" ]; }; then case "$_nb_curto" in *[!a-z0-9-]*) : ;; *) _nr="norte:$_nb_curto"; _nb_ok=1 ;; esac; fi
       case "$_nr" in
+        norte:*|norte-box:*|▲-*) if [ "$_nb_ok" = 1 ]; then _nome="habilidade:$_nr"; else _h="$(_nb_hash6 "$_nr")"; _nome="habilidade:outra${_h:+-$_h}"; fi ;;
         '') _nome="habilidade:outra" ;;
-        norte:*|norte-box:*|▲-*|superpowers:*|anthropic-skills:*|document-skills:*|example-skills:*|pdf|docx|xlsx|pptx|skill-creator|canvas-design|algorithmic-art|brand-guidelines|frontend-design|webapp-testing|mcp-builder|theme-factory|internal-comms|slack-gif-creator|doc-coauthoring|claude-api|dataviz|code-review|simplify|security-review|init|loop|schedule|update-config)
-          case "$_nr" in *[!a-z0-9:._▲-]*) _h="$(_nb_hash6 "$_nr")"; _nome="habilidade:outra-${_h:-x}" ;; *) _nome="habilidade:$_nr" ;; esac ;;
-        *) _h="$(_nb_hash6 "$_nr")"; _nome="habilidade:outra-${_h:-x}" ;;
+        superpowers:brainstorming|superpowers:writing-plans|superpowers:executing-plans|superpowers:test-driven-development|superpowers:systematic-debugging|superpowers:verification-before-completion|superpowers:requesting-code-review|superpowers:receiving-code-review|superpowers:using-git-worktrees|superpowers:finishing-a-development-branch|superpowers:subagent-driven-development|superpowers:dispatching-parallel-agents|superpowers:writing-skills|superpowers:using-superpowers|pdf|docx|xlsx|pptx|skill-creator|canvas-design|algorithmic-art|brand-guidelines|frontend-design|webapp-testing|mcp-builder|theme-factory|internal-comms|slack-gif-creator|doc-coauthoring|claude-api|dataviz|code-review|simplify|security-review|init|loop|schedule|update-config)
+          case "$_nr" in *[!a-z0-9:._▲-]*) _h="$(_nb_hash6 "$_nr")"; _nome="habilidade:outra${_h:+-$_h}" ;; *) _nome="habilidade:$_nr" ;; esac ;;
+        *) _h="$(_nb_hash6 "$_nr")"; _nome="habilidade:outra${_h:+-$_h}" ;;
       esac ;;
   esac
   _nr=""; _h=""
