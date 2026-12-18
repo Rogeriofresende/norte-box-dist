@@ -66,6 +66,12 @@ No modo compartilhavel, cada acao vira 1 evento **so-numeros** (`kind:"medidor"`
   conversa ainda nao tem numero, a caixa da o proximo com a mesma regra da barra. Desligar so isto:
   `NORTE_BOX_CONVERSA=0`.
 
+- **peso_nome** (0.3.68, so na mensagem que voce manda): quanto cada COMANDO e cada CONECTOR somou na
+  conversa, com um rotulo de uma LISTA FIXA que esta no proprio arquivo da caixa (programas comuns como
+  `git`, `python`, `curl`; conectores oficiais `claude_ai_*` e alguns publicos como `github`). Tudo fora
+  da lista vira `outro`. Nunca argumentos, caminhos, conteudo nem o nome de um conector criado por cliente.
+  Desligar so isto: `NORTE_BOX_PESO_NOME=0`.
+
 **O que NUNCA vai no evento automatico:** o texto que voce digita, a resposta da IA, o
 conteudo/diff dos arquivos, o **nome ou caminho** dos arquivos, e o **nome de um servidor/ferramenta
 MCP** (que num tool nomeado por cliente carregaria o nome dele). Os hooks LEEM o conteudo so pra

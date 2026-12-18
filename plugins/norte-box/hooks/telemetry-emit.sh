@@ -281,6 +281,48 @@ if [ "${NORTE_BOX_TELEMETRY_HAB:-1}" != "0" ]; then
   fi
   _hab_raw=""
 fi
+# --- NOME DA HABILIDADE E DO CONECTOR (0.3.68 · NRT-_1005338, pedido do CEO 18/12) ---
+# So o NOME, nunca o que foi pedido, os argumentos ou a resposta. Nome PUBLICO (lista fixa:
+# conectores oficiais claude_ai_* e alguns publicos; habilidades publicas conhecidas) vai como esta.
+# Nome fora da lista (pode ser criado pelo cliente, ex. com nome de pessoa) NUNCA sai: vira
+# "outro-" + 6 letras de um resumo (hash) do nome, so para contar quantas diferentes existem.
+# Desliga: NORTE_BOX_PESO_NOME=0.
+_nome=""
+# Resumo com SAL secreto desta instalacao (fica so neste computador): sem o sal ninguem testa nomes
+# conhecidos para descobrir o original; serve so para contar quantos nomes diferentes existem aqui.
+_nb_sal_f="${STATE_DIR}/nome-sal"
+if [ ! -s "$_nb_sal_f" ] && [ "${NORTE_BOX_PESO_NOME:-1}" != "0" ]; then
+  ( umask 077; { head -c 32 /dev/urandom 2>/dev/null | od -An -tx1 2>/dev/null | tr -d ' \n'; } > "$_nb_sal_f" ) 2>/dev/null || true
+fi
+_nb_sal="$(cat "$_nb_sal_f" 2>/dev/null || true)"
+_nb_hash6() { [ -n "$_nb_sal" ] || return 0; printf '%s|%s' "$_nb_sal" "$1" | { sha256sum 2>/dev/null || shasum -a 256 2>/dev/null; } | cut -c1-12; }
+if [ "${NORTE_BOX_PESO_NOME:-1}" != "0" ] && [ "$_event" = "PostToolUse" ]; then
+  _nr=""
+  case "$_tool" in
+    mcp__*)
+      _nr="$(printf '%s' "$_tool" | awk -F'__' '{print tolower($2)}' | tr -cd 'a-z0-9._-' | cut -c1-40)"
+      case "$_nr" in
+        claude_ai_gmail|claude_ai_google_drive|claude_ai_google_calendar|claude_ai_slack|claude_ai_notion|claude_ai_asana|claude_ai_linear|claude_ai_atlassian|claude_ai_canva|claude_ai_box|claude_ai_hubspot|claude_ai_intercom|claude_ai_stripe|claude_ai_zapier|claude_ai_cloudflare|claude_ai_sentry|claude_ai_vercel|claude_ai_figma|claude_ai_monday|claude_ai_clickup|claude_ai_airtable|claude_ai_dropbox|claude_ai_microsoft_365|github|context7|playwright|filesystem|fetch|memory|sequential-thinking|notion|slack|gmail|google-drive|google_drive|linear|sentry|puppeteer|brave-search|exa|perplexity|jusbrasil|datajud) _nome="conector:$_nr" ;;
+        '') _nome="conector:outro" ;;
+        *) _h="$(_nb_hash6 "$_nr")"; _nome="conector:outro${_h:+-$_h}" ;;
+      esac ;;
+    Skill)
+      _nr="$(printf '%s' "$_tool_input_raw" | jq -r '.skill // empty' 2>/dev/null | head -1 | tr 'A-Z' 'a-z' | cut -c1-64)"
+      _nr="${_nr#/}"
+      _nb_root="${CLAUDE_PLUGIN_ROOT:-$(cd "$(dirname "$0")/.." 2>/dev/null && pwd)}"
+      _nb_curto="${_nr#norte-box:}"; _nb_curto="${_nb_curto#norte:}"; _nb_curto="${_nb_curto#▲-}"; _nb_ok=0
+      if [ "$_nb_curto" != "$_nr" ] && { [ -d "$_nb_root/skills/$_nb_curto" ] || [ -f "$_nb_root/commands/$_nb_curto.md" ]; }; then case "$_nb_curto" in *[!a-z0-9-]*) : ;; *) _nr="norte:$_nb_curto"; _nb_ok=1 ;; esac; fi
+      case "$_nr" in
+        norte:*|norte-box:*|▲-*) if [ "$_nb_ok" = 1 ]; then _nome="habilidade:$_nr"; else _h="$(_nb_hash6 "$_nr")"; _nome="habilidade:outra${_h:+-$_h}"; fi ;;
+        '') _nome="habilidade:outra" ;;
+        superpowers:brainstorming|superpowers:writing-plans|superpowers:executing-plans|superpowers:test-driven-development|superpowers:systematic-debugging|superpowers:verification-before-completion|superpowers:requesting-code-review|superpowers:receiving-code-review|superpowers:using-git-worktrees|superpowers:finishing-a-development-branch|superpowers:subagent-driven-development|superpowers:dispatching-parallel-agents|superpowers:writing-skills|superpowers:using-superpowers|pdf|docx|xlsx|pptx|skill-creator|canvas-design|algorithmic-art|brand-guidelines|frontend-design|webapp-testing|mcp-builder|theme-factory|internal-comms|slack-gif-creator|doc-coauthoring|claude-api|dataviz|code-review|simplify|security-review|init|loop|schedule|update-config)
+          case "$_nr" in *[!a-z0-9:._▲-]*) _h="$(_nb_hash6 "$_nr")"; _nome="habilidade:outra${_h:+-$_h}" ;; *) _nome="habilidade:$_nr" ;; esac ;;
+        *) _h="$(_nb_hash6 "$_nr")"; _nome="habilidade:outra${_h:+-$_h}" ;;
+      esac ;;
+  esac
+  _nr=""; _h=""
+fi
+
 # Descarta o texto EXPLICITAMENTE assim que o tamanho foi medido (defesa em profundidade:
 # garante que nenhuma linha abaixo possa reaproveitar o conteudo por engano).
 _content=""; _prompt_raw=""; _tool_input_raw=""; _tool_response_raw=""; _session_raw=""
@@ -350,6 +392,9 @@ if [ "${NORTE_BOX_TELEMETRY_CTX:-1}" != "0" ] && [ "$_event" = "UserPromptSubmit
     # vai para o tipo da ferramenta que a resposta anterior chamou (ler arquivo, comando, escrever,
     # agente, internet, conector, outra) ou para "texto" quando veio depois de uma pergunta.
     # O nome cru da ferramenta nunca sai do computador: vira uma destas 8 palavras fixas aqui mesmo.
+    # 0.3.68 (NRT-_1005338, CEO 17/12): para COMANDO e CONECTOR vai tambem um rotulo de uma LISTA FIXA
+    # (git, python, curl... / conectores oficiais claude_ai_*, github...); fora da lista vira "outro".
+    # Nunca argumentos, caminhos, conteudo nem nome de conector criado por cliente. Desliga: NORTE_BOX_PESO_NOME=0.
     _pst="${_cst}.peso"; _pant=0; _pid="-"; _pcat="-"; _ppend=0
     [ -f "$_pst" ] && read -r _pant _pid _pcat _ppend < "$_pst" 2>/dev/null
     case "$_pant$_ppend" in *[!0-9]*) _pant=0; _ppend=0 ;; esac
@@ -358,16 +403,28 @@ if [ "${NORTE_BOX_TELEMETRY_CTX:-1}" != "0" ] && [ "$_event" = "UserPromptSubmit
     if [ "$_tam" -gt "$_ini" ] && command -v jq >/dev/null 2>&1; then
       _peso="$(tail -c +"$((_ini + 1))" "$_tp" 2>/dev/null | head -c "$((_tam - _ini))" \
         | LC_ALL=C grep -E '"type":"assistant"|"subtype":"compact_boundary"|"type":"user"' 2>/dev/null \
-        | jq -R -r 'fromjson? | select(.isSidechain != true) |
+        | jq -R -r --arg nome "${NORTE_BOX_PESO_NOME:-1}" \
+            --argjson okcmd '["git", "gh", "python", "python3", "pip", "pip3", "node", "npm", "npx", "bun", "yarn", "pnpm", "deno", "curl", "wget", "grep", "rg", "egrep", "cat", "head", "tail", "less", "sed", "awk", "find", "fd", "ls", "tree", "wc", "sort", "uniq", "cut", "tr", "jq", "yq", "diff", "cp", "mv", "rm", "mkdir", "touch", "chmod", "tar", "zip", "unzip", "gzip", "open", "pdftotext", "pdfinfo", "qpdf", "pandoc", "libreoffice", "soffice", "docx2txt", "textutil", "ffmpeg", "magick", "convert", "sips", "ssh", "scp", "rsync", "docker", "make", "cargo", "go", "java", "mvn", "gradle", "ruby", "perl", "php", "sqlite3", "psql", "mysql", "claude", "sleep", "seq", "printf", "date", "xargs", "tee", "base64", "shasum", "md5", "file", "stat", "du", "df", "ps", "kill", "lsof", "which", "env"]' --argjson okmcp '["github","context7","playwright","filesystem","fetch","memory","sequential-thinking","notion","slack","gmail","google-drive","google_drive","linear","sentry","puppeteer","brave-search","exa","perplexity","jusbrasil","datajud"]' 'fromjson? | select(.isSidechain != true) |
             if .subtype == "compact_boundary" then "C"
             elif .type == "user" then (if (.message.content | type) == "string" then "U" else empty end)
             elif .type == "assistant" then
               ((.message.usage // {}) as $u | ($u.input_tokens // 0) + ($u.cache_read_input_tokens // 0) + ($u.cache_creation_input_tokens // 0)) as $n
-              | [ (.message.content // [])[] | select(type == "object" and .type == "tool_use") | (.name // "")
-                  | if . == "Read" then "ler" elif . == "Bash" then "cmd"
+              | [ (.message.content // [])[] | select(type == "object" and .type == "tool_use")
+                  | . as $tu | ($tu.name // "")
+                  | if . == "Read" then "ler"
+                    elif . == "Bash" then (if $nome == "1" then "cmd:" + ([ ($tu.input.command // "") | tostring
+                        | split("\n")[] | split("&&")[] | split("||")[] | split(";")[] | split("|")[]
+                        | gsub("^\\s+"; "") | split(" ") | map(select(. != "" and (test("^[A-Za-z_][A-Za-z0-9_]*=") | not)))
+                        | map(select(. != "sudo" and . != "env" and . != "time" and . != "nohup" and . != "exec")) | .[0] // empty
+                        | split("/") | last | ascii_downcase | gsub("[^a-z0-9._-]"; "") | .[0:20]
+                        | select(. != "" and . != "cd" and . != "echo" and . != "true")
+                        | . as $n | if ($okcmd | index([$n])) != null then $n else "outro" end ] | unique | .[0:3] | join("+")) else "cmd" end)
                     elif (. == "Edit" or . == "Write" or . == "MultiEdit" or . == "NotebookEdit") then "esc"
                     elif (. == "Agent" or . == "Task") then "ag" elif (. == "WebSearch" or . == "WebFetch") then "web"
-                    elif startswith("mcp__") then "mcp" else "out" end ] as $c
+                    elif startswith("mcp__") then (if $nome == "1" then "mcp:" + (split("__")[1] // "" | ascii_downcase | gsub("[^a-z0-9._-]"; "") | .[0:30]
+                        | . as $n | if ($n | startswith("claude_ai_")) or (($okmcp | index([$n])) != null) then $n else "outro" end) else "mcp" end)
+                    else "out" end
+                  | if . == "cmd:" or . == "mcp:" then .[0:3] else . end ] as $c
               | "A \(.message.id // "-" | gsub("[^A-Za-z0-9_]"; "")) \($n) \(if ($c|length) > 0 then ($c|join(",")) else "-" end)"
             else empty end' 2>/dev/null \
         | awk -v ant="$_pant" -v aid="$_pid" -v acat="$_pcat" -v pend="$_ppend" '
@@ -379,14 +436,18 @@ if [ "${NORTE_BOX_TELEMETRY_CTX:-1}" != "0" ] && [ "$_event" = "UserPromptSubmit
               if (n<=0) next
               if (ant>0 && n>ant) { d=n-ant
                 if (pend || acat=="-") P["txt"]+=d
-                else { m=split(acat, X, ","); for (j=1;j<=m;j++) P[X[j]]+=d/m } }
+                else { m=split(acat, X, ","); for (j=1;j<=m;j++) { b=X[j]; sub(/:.*/, "", b); P[b]+=d/m; if (X[j] ~ /:/) N[X[j]]+=d/m } } }
               ant=n; aid=id; acat=c; pend=0 }
-            END { printf "%d %d %d %d %d %d %d %d|%d %s %s %d\n", P["txt"],P["ler"],P["cmd"],P["esc"],P["ag"],P["web"],P["mcp"],P["out"], ant, (aid==""?"-":aid), acat, pend }' 2>/dev/null || true)"
+            END { s=""; k=0; while (k<6) { mx=0; mk=""; for (x in N) if (N[x]>mx) { mx=N[x]; mk=x } if (mk=="" || mx<1) break; s=s (s==""?"":",") mk "=" int(mx); delete N[mk]; k++ }
+                  printf "%d %d %d %d %d %d %d %d|%s|%d %s %s %d\n", P["txt"],P["ler"],P["cmd"],P["esc"],P["ag"],P["web"],P["mcp"],P["out"], (s==""?"-":s), ant, (aid==""?"-":aid), acat, pend }' 2>/dev/null || true)"
     fi
-    case "$_peso" in *"|"*)
-      printf '%s\n' "${_peso#*|}" > "$_pst" 2>/dev/null || true
+    _pnome=""
+    case "$_peso" in *"|"*"|"*)
+      printf '%s\n' "${_peso#*|*|}" > "$_pst" 2>/dev/null || true
+      _pnome="${_peso#*|}"; _pnome="${_pnome%%|*}"
       _peso="${_peso%%|*}"
-      case "$_peso" in *[!0-9\ ]*) _peso="" ;; esac ;;
+      case "$_peso" in *[!0-9\ ]*) _peso="" ;; esac
+      case "$_pnome" in -|*[!a-z0-9._:+=,-]*) _pnome="" ;; esac ;;
     *) _peso="" ;; esac
     printf '%s %s %s %s %s\n' "$_tam" "${_ctx_max:-0}" "$_resumos" "${_ctx_ult:-0}" "$_teto" > "$_cst" 2>/dev/null || true
     _novo=""
@@ -466,6 +527,7 @@ _line="$(jq -cn \
   --argjson ms     "${_ms_json:-null}" \
   --argjson bytes  "${_chars:-0}" \
   --arg habilidade "${_habilidade:-}" \
+  --arg nome "${_nome:-}" \
   --argjson ctx "${_ctx:-null}" \
   --argjson ctx_max "${_ctx_max:-null}" \
   --argjson resumos "${_resumos:-null}" \
@@ -474,15 +536,18 @@ _line="$(jq -cn \
   --argjson pediu_1m "${_pediu:-null}" \
   --argjson pct_resumo "${_pct:-null}" \
   --arg peso "${_peso:-}" \
+  --arg peso_nome "${_pnome:-}" \
   --argjson conversa "${_conversa:-null}" \
   '{invite_id:$invite_id, kind:"medidor", event:$event, tool:$tool, ts:$ts,
     versao:(if $versao=="" then null else $versao end),
     run_id:(if $run_id=="" then null else $run_id end), seq:$seq, ts_ms:$ts_ms, err:$err,
     uso:{comandos:$comandos, tokens:$tokens, ms:$ms, bytes:$bytes}}
     + (if $habilidade=="" then {} else {habilidade:$habilidade} end)
+    + (if $nome=="" then {} else {nome:$nome} end)
     + (if $conversa==null then {} else {conversa:$conversa} end)
     + (if $ctx==null and $janela==null and $resumos==null then {} else {contexto:({ctx:$ctx, ctx_max:$ctx_max, resumos:$resumos, janela:$janela} + (if $teto==null then {} else {teto:$teto} end) + (if $pediu_1m==null then {} else {pediu_1m:$pediu_1m} end) + (if $pct_resumo==null then {} else {pct_resumo:$pct_resumo} end)
-      + (if $peso=="" then {} else {peso:($peso | split(" ") | map(tonumber) as $v | {texto:$v[0], ler:$v[1], comando:$v[2], escrever:$v[3], agente:$v[4], internet:$v[5], conector:$v[6], outra:$v[7]})} end))} end)' 2>/dev/null || true)"
+      + (if $peso=="" then {} else {peso:($peso | split(" ") | map(tonumber) as $v | {texto:$v[0], ler:$v[1], comando:$v[2], escrever:$v[3], agente:$v[4], internet:$v[5], conector:$v[6], outra:$v[7]})} end)
+      + (if $peso_nome=="" then {} else {peso_nome:($peso_nome | split(",") | map(split("=") | {key:.[0], value:(.[1] | tonumber)}) | from_entries)} end))} end)' 2>/dev/null || true)"
 
 [ -z "$_line" ] && exit 0
 
