@@ -1,0 +1,51 @@
+#!/usr/bin/env bash
+# nb-caixa-numero — o número ▲ da conversa NÃO muda na troca (0.3.69 · pedido do CEO 18/12, conversa #16169).
+# Antes: cada /continuar abria conversa nova = session_id novo = a barra dava o próximo ▲ (ex.: ▲360 → ▲547).
+# Agora o ▲ segue a conversa, igual ao # da Vitrine:
+#   carimba <bilhete>  → grava no bilhete "caixa_numero: N" (o ▲ desta conversa, lido do ~/.norte-box/conversas.map)
+#   herda   <bilhete>  → a conversa nova passa a usar o MESMO ▲ do bilhete (troca a linha dela no mapa)
+#   numero  <bilhete>  → só lê o caixa_numero do bilhete (usado pela barra)
+# Só mexe no mapa LOCAL da caixa. Nada sai da máquina. Mesma trava (mkdir) da barra.
+# FAIL-OPEN: sem bilhete, sem número, número estranho ou trava ocupada → não faz nada (fica como hoje).
+# Desligar: NORTE_BOX_NUMERO_FIXO=0.
+set -u
+[ "${NORTE_BOX_NUMERO_FIXO:-1}" = "0" ] && exit 0
+ACAO="${1:-}"; H="${2:-}"
+[ -n "$H" ] && [ -f "$H" ] || exit 0
+# bilhete-atalho: "cat > atalho" escreve no arquivo de verdade (o atalho continua atalho).
+ST="${HOME}/.norte-box"; MAP="$ST/conversas.map"; LOCK="$ST/conversas.map.lock"
+SID="${CLAUDE_CODE_SESSION_ID:-${CLAUDE_SESSION_ID:-}}"
+case "$SID" in ''|*[!0-9a-zA-Z-]*) [ "$ACAO" = numero ] || exit 0 ;; esac
+
+# caixa_numero: só dentro do cabeçalho (entre os dois ---), só dígitos.
+_lido() { awk 'NR==1&&!/^---[[:space:]]*$/{exit} /^---[[:space:]]*$/{n++; if(n==2) exit; next} n==1 && /^caixa_numero:/{sub(/^caixa_numero:[[:space:]]*/,""); gsub(/[[:space:]"]/,""); print; exit}' "$H" 2>/dev/null; }
+_meu() { [ -f "$MAP" ] && awk -F '\t' -v s="$SID" '$1==s {print $2; exit}' "$MAP" 2>/dev/null; }
+_trava() { _i=0; while [ "$_i" -lt 20 ]; do mkdir "$LOCK" 2>/dev/null && return 0; _i=$((_i+1)); sleep 0.1 2>/dev/null || true; done; return 1; }
+
+case "$ACAO" in
+  numero)
+    N="$(_lido)"; case "$N" in ''|*[!0-9]*) exit 0 ;; esac; printf '%s\n' "$N" ;;
+  carimba)
+    N="$(_meu)"; case "$N" in ''|*[!0-9]*) exit 0 ;; esac
+    head -1 "$H" | grep -q '^---[[:space:]]*$' || exit 0
+    [ "$(_lido)" = "$N" ] && { echo "▲$N já estava no bilhete"; exit 0; }
+    T="$H.nbcx.$$"
+    awk -v n="$N" 'NR==1{print; next} !d && /^caixa_numero:/{next} !d && /^---[[:space:]]*$/{print "caixa_numero: " n; d=1} {print}' "$H" > "$T" 2>/dev/null \
+      && grep -q "^caixa_numero: $N\$" "$T" && cat "$T" > "$H" && echo "▲$N guardado no bilhete"
+    rm -f "$T" 2>/dev/null; exit 0 ;;
+  herda)
+    N="$(_lido)"; case "$N" in ''|*[!0-9]*|0) exit 0 ;; esac
+    [ -f "$MAP" ] || exit 0
+    # o número tem que existir no mapa (nunca inventa número que a caixa não deu)
+    awk -F '\t' -v n="$N" '$2==n {f=1} END{exit f?0:1}' "$MAP" 2>/dev/null || exit 0
+    [ "$(_meu)" = "$N" ] && { echo "▲$N (já era o desta conversa)"; exit 0; }
+    _trava || exit 0
+    T="$MAP.nbcx.$$"
+    # o número que a barra deu na abertura fica RESERVADO (linha "reservado-<sid>") — nunca é dado a outra conversa.
+    { awk -F '\t' -v s="$SID" '$1==s {print "reservado-" $1 "\t" $2; next} {print}' "$MAP"; printf '%s\t%s\n' "$SID" "$N"; } > "$T" 2>/dev/null
+    if [ "$(awk -F '\t' -v s="$SID" '$1==s' "$T" | wc -l | tr -d ' ')" = 1 ] && [ "$(wc -l < "$T")" -gt "$(awk -F '\t' -v s="$SID" '$1!=s' "$MAP" | wc -l)" ]; then
+      cp -p "$MAP" "$MAP.antes-herda" 2>/dev/null; cat "$T" > "$MAP" && echo "▲$N continua (mesma conversa do bilhete)"
+    fi
+    rm -f "$T" 2>/dev/null; rmdir "$LOCK" 2>/dev/null || true; exit 0 ;;
+esac
+exit 0

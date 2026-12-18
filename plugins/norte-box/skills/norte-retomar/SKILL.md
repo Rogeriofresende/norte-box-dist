@@ -71,6 +71,8 @@ outra janela) + botao de desligar. SO dentro da Norte; FORA da Norte NAO faz nad
 # HANDOFF_PATH foi fixado no Passo 1. Idempotente/nao-fatal. Kill: NORTE_HANDON_ADOTA_CONVERSA=0.
 [ -x "${CLAUDE_PLUGIN_ROOT}/bin/nb-retomar-adota" ] \
   && bash "${CLAUDE_PLUGIN_ROOT}/bin/nb-retomar-adota" "$HANDOFF_PATH" || true
+# 0.3.69: a barra passa a mostrar o MESMO ▲ da conversa do bilhete (não um número novo). Fail-open.
+bash "${CLAUDE_PLUGIN_ROOT}/bin/nb-caixa-numero" herda "$HANDOFF_PATH" 2>/dev/null || true
 ```
 
 ## Passo 2 — Detecte o staleness (idade + commits desde)

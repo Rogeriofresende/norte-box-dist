@@ -8,6 +8,9 @@ Formato (não mude, o motor lê por ele): cada versão é um cabeçalho `## X.Y.
 bullets `-`. O motor mostra SÓ as versões novas pra você (as que saíram desde a última
 vez que você abriu a caixa), uma vez. Depois disso, fica quieto.
 
+## 0.3.69
+- **O número ▲ da conversa não muda mais quando você troca de conversa.** Ao continuar com /norte:continuar (ou retomar com /norte:retomar), a conversa nova fica com o mesmo ▲ da anterior, igual a uma conversa só. Conversa nova de verdade continua ganhando número novo, e nenhum número é dado duas vezes. Pra voltar ao jeito antigo, use `NORTE_BOX_NUMERO_FIXO=0`.
+
 ## 0.3.68
 - **Nada muda no seu uso.** No modo que manda os números de uso, quando a conversa cresce por causa de um comando ou de um conector, a caixa manda também um rótulo de uma lista fixa (por exemplo "git", "python", "Google Drive") e quanto ele somou. Nunca o que o comando fez, nem nomes de arquivo, nem conectores criados por você: esses viram "outro". Pra não mandar isso, use `NORTE_BOX_PESO_NOME=0`.
 
