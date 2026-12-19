@@ -224,6 +224,8 @@ SO carimba DENTRO da Norte (conversa resolvivel por session_id no registro); FOR
 # $NOVO = o bilhete salvo no Passo 2. Kill-switch NORTE_HANDON_ADOTA_CONVERSA=0 pula (a norte-retomar respeita igual).
 [ "${NORTE_HANDON_ADOTA_CONVERSA:-1}" != "0" ] && [ -x "${CLAUDE_PLUGIN_ROOT}/bin/nb-mark-adota" ] \
   && bash "${CLAUDE_PLUGIN_ROOT}/bin/nb-mark-adota" "$NOVO" || true
+# 0.3.69: guarda no bilhete o ▲ desta conversa — a próxima continua com o MESMO ▲ (vale dentro e fora da Norte).
+bash "${CLAUDE_PLUGIN_ROOT}/bin/nb-caixa-numero" carimba "$NOVO" 2>/dev/null || true
 ```
 
 ## Passo 5 — Trocar a conversa no lugar (o "assento") — SO quando local

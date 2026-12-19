@@ -109,6 +109,17 @@ _resolve_n() {
   case "$_max" in ''|*[!0-9]*) _max=0 ;; esac
   _n=$((_max + 1))
 
+  # 0.3.69 (CEO 18/12, conversa #16169): conversa aberta pela TROCA no lugar (assento) com bilhete que traz
+  # "caixa_numero: N" → continua com o MESMO ▲ da conversa anterior, em vez do próximo. Só aceita N que a
+  # caixa já deu (existe no mapa). Sem bilhete/sem número → max+1 como antes. Desligar: NORTE_BOX_NUMERO_FIXO=0.
+  if [ "${NORTE_BOX_NUMERO_FIXO:-1}" != "0" ] && [ -n "${NORTE_SEAT_CONSUMED:-}" ] && [ -f "${NORTE_SEAT_CONSUMED}" ]; then
+    _h="$(awk 'NR==1&&!/^---[[:space:]]*$/{exit} /^---[[:space:]]*$/{k++; if(k==2) exit; next} k==1 && /^caixa_numero:/{sub(/^caixa_numero:[[:space:]]*/,""); gsub(/[[:space:]"]/,""); print; exit}' "$NORTE_SEAT_CONSUMED" 2>/dev/null || true)"
+    case "$_h" in
+      ''|*[!0-9]*|0) ;;
+      *) if awk -F '\t' -v n="$_h" '$2==n {f=1} END{exit f?0:1}' "$MAP" 2>/dev/null; then _n="$_h"; fi ;;
+    esac
+  fi
+
   # Grava a linha nova (append atomico). Se a gravacao falhar, zera N (degrada).
   if ! printf '%s\t%s\n' "$_sid" "$_n" >> "$MAP" 2>/dev/null; then
     _n=""
