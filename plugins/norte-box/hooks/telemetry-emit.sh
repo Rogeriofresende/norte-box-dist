@@ -220,6 +220,16 @@ if [ "${_event:-}" = "UserPromptSubmit" ] && [ -n "$_session_raw" ] && [ "${NORT
         _cmax="$(awk -F '\t' 'BEGIN{m=0} $2 ~ /^[0-9]+$/ && $2+0>m {m=$2+0} END{print m}' "$_cmap" 2>/dev/null || printf '0')"
         case "$_cmax" in ''|*[!0-9]*) _cmax=0 ;; esac
         _cn=$((_cmax + 1))
+        # 0.3.70 (CEO 19/12, conversa #16169): mesma regra da barra (0.3.69). Conversa aberta pela troca
+        # (assento, NORTE_SEAT_CONSUMED = bilhete com "caixa_numero: N") continua com o MESMO ▲, se a caixa
+        # já deu esse N. Antes o medidor dava max+1 na 1a mensagem e a barra só lia. Desligar: NORTE_BOX_NUMERO_FIXO=0.
+        if [ "${NORTE_BOX_NUMERO_FIXO:-1}" != "0" ] && [ -n "${NORTE_SEAT_CONSUMED:-}" ] && [ -f "${NORTE_SEAT_CONSUMED}" ]; then
+          _ch="$(awk 'NR==1&&!/^---[[:space:]]*$/{exit} /^---[[:space:]]*$/{k++; if(k==2) exit; next} k==1 && /^caixa_numero:/{sub(/^caixa_numero:[[:space:]]*/,""); gsub(/[[:space:]"]/,""); print; exit}' "$NORTE_SEAT_CONSUMED" 2>/dev/null || true)"
+          case "$_ch" in
+            ''|*[!0-9]*|0) ;;
+            *) if awk -F '\t' -v n="$_ch" '$2==n {f=1} END{exit f?0:1}' "$_cmap" 2>/dev/null; then _cn="$_ch"; fi ;;
+          esac
+        fi
         printf '%s\t%s\n' "$_session_raw" "$_cn" >> "$_cmap" 2>/dev/null || _cn=""
       fi
       rmdir "$_clock" 2>/dev/null || true
