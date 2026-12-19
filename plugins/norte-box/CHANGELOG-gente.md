@@ -8,6 +8,9 @@ Formato (não mude, o motor lê por ele): cada versão é um cabeçalho `## X.Y.
 bullets `-`. O motor mostra SÓ as versões novas pra você (as que saíram desde a última
 vez que você abriu a caixa), uma vez. Depois disso, fica quieto.
 
+## 0.3.71
+- **A caixa passa a medir (sem mudar nada no seu uso) o que pesa numa conversa recém-aberta** e quanto um corte de respostas muito longas pouparia. Só números; nenhum nome ou conteúdo sai do seu computador. Desligar: `NORTE_BOX_MEDE_ABERTURA=0`.
+
 ## 0.3.70
 - **O ▲ fixo na troca agora vale também quando a primeira mensagem chega antes da barra.** Antes, nesse caso, a conversa nova ainda ganhava número novo.
 
