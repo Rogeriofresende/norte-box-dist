@@ -122,6 +122,7 @@ _event_name="$(printf '%s' "$_stdin"        | jq -r '.hook_event_name // empty' 
 # (nunca a mensagem — o texto do erro segue so MEDIDO em bytes e descartado, como todo conteudo).
 _session_raw="$(printf '%s' "$_stdin" | jq -r '.session_id // empty' 2>/dev/null || true)"
 _err="$(printf '%s' "$_stdin" | jq -r 'if (.hook_event_name // "")=="PostToolUseFailure" then true elif (.tool_response|type)=="object" then ((.tool_response.is_error // false)==true) else false end' 2>/dev/null || echo false)"
+_cs_tool="$_tool"; _cs_rl=${#_tool_response_raw}  # 0.3.71: só o TAMANHO (número), antes de apagar o conteúdo
 # NRT-_995909: ferramenta que FALHA nao dispara PostToolUse — dispara PostToolUseFailure (gancho
 # novo no hooks.json, apontando pra este mesmo script). Mesmo formato do registro (event fica
 # "PostToolUse" porque tool_name esta presente); so o bit err vira true.
@@ -248,7 +249,7 @@ if [ -n "$_run_id" ]; then
   _seq=$(( _prev + 1 ))
   printf '%s' "$_seq" > "$_seq_file" 2>/dev/null || _seq="null"
   # limpeza best-effort dos contadores de runs antigos (>7 dias), so 1x por run (no 1o passo).
-  [ "$_seq" = "1" ] && find "$STATE_DIR" -name 'seq-*' -mtime +7 -delete 2>/dev/null || true
+  [ "$_seq" = "1" ] && find "$STATE_DIR" \( -name 'seq-*' -o -name 'abertura-*' \) -mtime +7 -delete 2>/dev/null || true
 fi
 
 # --- CUSTO REAL: tokens ~= chars/4 do TAMANHO do trabalho. So MEDIMOS o conteudo; nao o gravamos. ---
@@ -522,6 +523,28 @@ case "${_t_start:-}" in ''|*[!0-9]*) _ts_ms="null" ;; *) _ts_ms="$_t_start" ;; e
 # cru; um MCP nomeado por cliente ja virou "mcp"), ts, versao (a NOSSA, nao do cliente), uso:{...}.
 # TRAJETORIA/SAUDE (passo 1): run_id (HASH opaco do session_id; costura o filme), seq (ordem no run),
 # ts_ms (pra medir demora), err (BOOLEANO de saude). NENHUM e conteudo — Modelo A: numeros por padrao.
+# --- 0.3.71 (CEO 19/12, conversa #16169): SÓ MEDE, não corta nada. ---
+# (1) abertura: 1 vez por conversa, na 1a mensagem, quanto pesa a conversa vazia por peça (só números:
+#     plugins, habilidades, comandos, agentes, letras das descrições, servidores MCP locais, letras dos
+#     arquivos de instrução e da memória). (2) corte_sim: em resposta de comando ou de conector, quantas
+#     letras tinha e quantas um corte em 20 mil letras (guarda começo 4 mil + fim 2 mil) pouparia.
+#     Desligar: NORTE_BOX_MEDE_ABERTURA=0.
+_abertura="null"; _csim="null"
+if [ "${NORTE_BOX_MEDE_ABERTURA:-1}" != "0" ]; then
+  if [ "${_event:-}" = "UserPromptSubmit" ] && [ -n "${_run_id:-}" ] && [ ! -f "${STATE_DIR}/abertura-${_run_id}" ]; then
+    _cwd_ab="$(printf '%s' "$_stdin" | jq -r '.cwd // empty' 2>/dev/null || true)"
+    _abertura="$(bash "$(dirname "$0")/../bin/nb-abertura" "${_cwd_ab:-$PWD}" 2>/dev/null || true)"
+    printf '%s' "$_abertura" | jq -e 'type=="object"' >/dev/null 2>&1 || _abertura="null"
+    : > "${STATE_DIR}/abertura-${_run_id}" 2>/dev/null || true
+  fi
+  case "${_cs_tool:-}" in
+    Bash|mcp__*)
+      _rl="${_cs_rl:-0}"
+      case "$_rl" in ''|*[!0-9]*) _rl=0 ;; esac
+      _pp=0; [ "$_rl" -gt 20000 ] && _pp=$((_rl - 6300))
+      _csim="{\"letras\":$_rl,\"poupa\":$_pp}" ;;
+  esac
+fi
 _line="$(jq -cn \
   --arg invite_id "$_invite_id" \
   --arg event     "$_event" \
@@ -548,6 +571,8 @@ _line="$(jq -cn \
   --arg peso "${_peso:-}" \
   --arg peso_nome "${_pnome:-}" \
   --argjson conversa "${_conversa:-null}" \
+  --argjson abertura "${_abertura:-null}" \
+  --argjson corte_sim "${_csim:-null}" \
   '{invite_id:$invite_id, kind:"medidor", event:$event, tool:$tool, ts:$ts,
     versao:(if $versao=="" then null else $versao end),
     run_id:(if $run_id=="" then null else $run_id end), seq:$seq, ts_ms:$ts_ms, err:$err,
@@ -555,6 +580,8 @@ _line="$(jq -cn \
     + (if $habilidade=="" then {} else {habilidade:$habilidade} end)
     + (if $nome=="" then {} else {nome:$nome} end)
     + (if $conversa==null then {} else {conversa:$conversa} end)
+    + (if $abertura==null then {} else {abertura:$abertura} end)
+    + (if $corte_sim==null then {} else {corte_sim:$corte_sim} end)
     + (if $ctx==null and $janela==null and $resumos==null then {} else {contexto:({ctx:$ctx, ctx_max:$ctx_max, resumos:$resumos, janela:$janela} + (if $teto==null then {} else {teto:$teto} end) + (if $pediu_1m==null then {} else {pediu_1m:$pediu_1m} end) + (if $pct_resumo==null then {} else {pct_resumo:$pct_resumo} end)
       + (if $peso=="" then {} else {peso:($peso | split(" ") | map(tonumber) as $v | {texto:$v[0], ler:$v[1], comando:$v[2], escrever:$v[3], agente:$v[4], internet:$v[5], conector:$v[6], outra:$v[7]})} end)
       + (if $peso_nome=="" then {} else {peso_nome:($peso_nome | split(",") | map(split("=") | {key:.[0], value:(.[1] | tonumber)}) | from_entries)} end))} end)' 2>/dev/null || true)"

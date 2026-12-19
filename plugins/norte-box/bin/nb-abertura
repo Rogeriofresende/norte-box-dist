@@ -1,0 +1,55 @@
+#!/usr/bin/env bash
+# nb-abertura (0.3.71, CEO 19/12, conversa #16169): o que pesa na conversa vazia, SÓ EM NÚMEROS.
+# Conta peças que entram em toda conversa antes da 1a mensagem: plugins ligados, habilidades,
+# comandos e agentes (e o tamanho das descrições deles), servidores de ferramenta (MCP) locais,
+# tamanho dos arquivos de instrução (CLAUDE.md) e da memória. Nunca lê nem manda nome ou conteúdo.
+# Uso: nb-abertura <pasta-da-conversa>  → imprime 1 JSON de números. Falha = imprime nada.
+set -u
+command -v jq >/dev/null 2>&1 || exit 0
+CWD="${1:-$PWD}"; C="$HOME/.claude"
+
+tam() { [ -f "$1" ] && wc -c < "$1" 2>/dev/null | tr -d ' ' || printf '0'; }
+desc() { # bytes da descrição (frontmatter) de cada arquivo da lista
+  local t=0 f n
+  for f in "$@"; do
+    [ -f "$f" ] || continue
+    n="$(awk 'NR==1&&!/^---/{exit} /^---/{k++; if(k==2) exit; next} k==1 && /^description:/{d=1} k==1 && d{s+=length($0)+1} k==1 && /^[a-z_-]+:/ && !/^description:/{d=0} END{print s+0}' "$f" 2>/dev/null)"
+    case "$n" in ''|*[!0-9]*) n=0 ;; esac; t=$((t + n))
+  done; printf '%s' "$t"; }
+
+# plugins ligados e onde estão instalados
+_pl=0; _dirs=""
+if [ -f "$C/settings.json" ]; then
+  _pl="$(jq -r '[(.enabledPlugins // {}) | to_entries[] | select(.value==true)] | length' "$C/settings.json" 2>/dev/null || echo 0)"
+  if [ -f "$C/plugins/installed_plugins.json" ]; then
+    _dirs="$(jq -r --slurpfile s "$C/settings.json" '($s[0].enabledPlugins // {}) as $on | (.plugins // {}) | to_entries[] | select($on[.key]==true) | .value | (if type=="array" then .[0] else . end) | .installPath // empty' "$C/plugins/installed_plugins.json" 2>/dev/null)"
+  fi
+fi
+SK=(); CM=(); AG=()
+for d in "$C" "$CWD/.claude" $_dirs; do
+  [ -d "$d" ] || continue
+  for f in "$d"/skills/*/SKILL.md; do [ -f "$f" ] && SK+=("$f"); done
+  for f in "$d"/commands/*.md; do [ -f "$f" ] && CM+=("$f"); done
+  for f in "$d"/agents/*.md; do [ -f "$f" ] && AG+=("$f"); done
+done
+
+# servidores de ferramenta (MCP) configurados no computador (os conectores da conta claude.ai não aparecem aqui)
+_mcp=0
+[ -f "$HOME/.claude.json" ] && _mcp="$(jq -r --arg p "$CWD" '((.mcpServers // {}) | length) + ((.projects[$p].mcpServers // {}) | length)' "$HOME/.claude.json" 2>/dev/null || echo 0)"
+[ -f "$CWD/.mcp.json" ] && _mcp=$(( _mcp + $(jq -r '(.mcpServers // {}) | length' "$CWD/.mcp.json" 2>/dev/null || echo 0) ))
+
+# arquivos de instrução: o do usuário + os da pasta e das pastas acima
+_ins=$(( $(tam "$C/CLAUDE.md") ))
+d="$CWD"
+while [ -n "$d" ] && [ "$d" != "/" ]; do
+  _ins=$(( _ins + $(tam "$d/CLAUDE.md") + $(tam "$d/.claude/CLAUDE.md") + $(tam "$d/CLAUDE.local.md") ))
+  [ "$d" = "$HOME" ] && break
+  d="$(dirname "$d")"
+done
+_mem=$(tam "$C/projects/$(printf '%s' "$CWD" | sed 's#[/.]#-#g')/memory/MEMORY.md")
+
+for v in _pl _mcp _ins _mem; do eval "case \"\${$v}\" in ''|*[!0-9]*) $v=0 ;; esac"; done
+jq -cn --argjson plugins "$_pl" --argjson habilidades "${#SK[@]}" --argjson comandos "${#CM[@]}" --argjson agentes "${#AG[@]}" \
+  --argjson desc "$(( $(desc ${SK[@]+"${SK[@]}"}) + $(desc ${CM[@]+"${CM[@]}"}) + $(desc ${AG[@]+"${AG[@]}"}) ))" \
+  --argjson mcp "$_mcp" --argjson instrucoes "$_ins" --argjson memoria "$_mem" \
+  '{plugins:$plugins, habilidades:$habilidades, comandos:$comandos, agentes:$agentes, desc_letras:$desc, mcp_locais:$mcp, instrucoes_letras:$instrucoes, memoria_letras:$memoria}' 2>/dev/null
