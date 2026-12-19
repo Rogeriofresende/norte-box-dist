@@ -1,0 +1,25 @@
+name: win-numero
+
+# Prova do ▲ fixo na troca (0.3.69 · conversa #16169): roda os mesmos 22 casos do Mac numa máquina
+# Windows real da GitHub (Git Bash). Em PR e no botão manual. Não publica nada, não lê segredo.
+
+"on":
+  pull_request:
+    paths:
+      - 'plugins/norte-box/bin/nb-caixa-numero'
+      - 'plugins/norte-box/bin/norte-statusline'
+      - 'plugins/norte-box/testar-numero-0369.sh'
+      - '.github/workflows/win-numero.yml'
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+jobs:
+  numero-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: 22 casos do número fixo
+        shell: bash
+        run: bash plugins/norte-box/testar-numero-0369.sh
