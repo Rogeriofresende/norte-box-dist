@@ -8,6 +8,9 @@ Formato (não mude, o motor lê por ele): cada versão é um cabeçalho `## X.Y.
 bullets `-`. O motor mostra SÓ as versões novas pra você (as que saíram desde a última
 vez que você abriu a caixa), uma vez. Depois disso, fica quieto.
 
+## 0.3.70
+- **O ▲ fixo na troca agora vale também quando a primeira mensagem chega antes da barra.** Antes, nesse caso, a conversa nova ainda ganhava número novo.
+
 ## 0.3.69
 - **O número ▲ da conversa não muda mais quando você troca de conversa.** Ao continuar com /norte:continuar (ou retomar com /norte:retomar), a conversa nova fica com o mesmo ▲ da anterior, igual a uma conversa só. Conversa nova de verdade continua ganhando número novo, e nenhum número é dado duas vezes. Pra voltar ao jeito antigo, use `NORTE_BOX_NUMERO_FIXO=0`.
 
