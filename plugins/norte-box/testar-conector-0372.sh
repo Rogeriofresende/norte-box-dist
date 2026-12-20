@@ -25,6 +25,8 @@ c "plugin do cliente fica oculto"     mcp__plugin_fontes-joao_peticoes__buscar  
 c "conector do cliente fica oculto"   mcp__escritorio-fontes-joao__buscar             "conector:outro-$H12"
 c "nome falso de oficial fica oculto" mcp__claude_ai_fontes_joao__buscar              "conector:outro-$H12"
 c "parecido não passa (pdfjoao)"      mcp__pdfjoao__ler                               "conector:outro-$H12"
+c "plugin do cliente chamado box fica oculto" mcp__plugin_box_box__ler "conector:outro-$H12"
+c "conector do cliente chamado teams fica oculto" mcp__teams__x "conector:outro-$H12"
 caso "desligado" "{$P,\"tool_name\":\"mcp__pdf-reader__read_pdf\",\"tool_input\":{},\"tool_response\":\"x\"}" '-' 'NORTE_BOX_PESO_NOME=0'
 # peso por nome (quanto cada conector somou na conversa): o mesmo nome público, nada do conteúdo
 TR="$T/c.jsonl"
@@ -40,4 +42,4 @@ ok "peso por nome: plugin público aparece" "$(printf '%s' "$PN" | jq -r 'keys |
 ok "peso por nome: do cliente não aparece" "$(printf '%s' "$PN" | jq -r 'keys | map(select(test("fontes|joao|escritorio"))) | length')" 0
 ok "nada do conteúdo vazou" "$(grep -ci 'SEGREDO\|joao\|fontes' "$Q")" 0
 rm -rf "$T"
-echo; echo "RESULTADO: $FALHAS falha(s) em 14 casos"; [ "$FALHAS" = 0 ]
+echo; echo "RESULTADO: $FALHAS falha(s) em 16 casos"; [ "$FALHAS" = 0 ]
