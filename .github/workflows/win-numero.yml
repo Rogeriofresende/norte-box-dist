@@ -13,6 +13,7 @@ name: win-numero
       - 'plugins/norte-box/hooks/telemetry-emit.sh'
       - 'plugins/norte-box/bin/nb-abertura'
       - 'plugins/norte-box/testar-mede-0371.sh'
+      - 'plugins/norte-box/testar-conector-0372.sh'
       - '.github/workflows/win-numero.yml'
   workflow_dispatch: {}
 
@@ -26,4 +27,4 @@ jobs:
       - uses: actions/checkout@v4
       - name: 22 casos do número fixo
         shell: bash
-        run: bash plugins/norte-box/testar-numero-0369.sh && bash plugins/norte-box/testar-numero-0370.sh && bash plugins/norte-box/testar-mede-0371.sh
+        run: bash plugins/norte-box/testar-numero-0369.sh && bash plugins/norte-box/testar-numero-0370.sh && bash plugins/norte-box/testar-mede-0371.sh && bash plugins/norte-box/testar-conector-0372.sh

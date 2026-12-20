@@ -159,6 +159,23 @@ fi
 # (harness novo) coexistem de proposito. ListMcpResourcesTool/ReadMcpResourceTool = correcao de
 # DRIFT (a harness renomeou *Resources -> *ResourcesTool; mantemos os dois pares).
 _NB_TOOL_ALLOW=" Read Edit MultiEdit Write NotebookEdit Bash BashOutput KillShell Glob Grep Task Agent Skill ToolSearch AskUserQuestion TaskCreate TaskUpdate TaskList TaskStop WebFetch WebSearch TodoWrite ExitPlanMode ListMcpResources ReadMcpResource ListMcpResourcesTool ReadMcpResourceTool "
+
+# 0.3.72 (CEO 20/12, conversa #16169): nomes PUBLICOS de conectores (servicos e programas conhecidos, nunca
+# nome criado pelo cliente). Conector fora da lista continua "outro" + resumo com sal. Conector de plugin
+# ("plugin_<plugin>_<servidor>") vale se a parte do plugin ou do servidor estiver na lista -> "plugin-<nome>".
+_NB_MCP_PUB="github gitlab context7 deepwiki playwright puppeteer chrome-devtools browsermcp browser-use filesystem fetch memory sequential-thinking notion slack linear sentry gmail google-drive google_drive google-calendar google-sheets google-docs outlook microsoft-365 ms365 onedrive sharepoint excel powerpoint docx xlsx pdf pdf-reader mcp-pdf pdf-tools markitdown pandoc zotero obsidian apple-notes apple-mail applescript osascript imessage todoist trello asana jira confluence atlassian clickup monday airtable hubspot salesforce pipedrive stripe dropbox figma canva zapier n8n supabase postgres sqlite mysql mongodb redis firebase vercel cloudflare aws docker kubernetes brave-search exa perplexity tavily firecrawl desktop-commander desktop_commander context-mode serena computer-use youtube jusbrasil datajud escavador pje projudi esaj eproc "
+_nb_mcp_pub() {
+  local n="$1" r e
+  case " $_NB_MCP_PUB " in *" $n "*) printf '%s' "$n"; return 0 ;; esac
+  case "$n" in
+    plugin_*) r="${n#plugin_}"
+      for e in $_NB_MCP_PUB; do
+        case "$r" in "$e"|"$e"_*|*_"$e") printf 'plugin-%s' "$e"; return 0 ;; esac
+      done ;;
+  esac
+  return 1
+}
+_NB_MCP_PUB_JSON="$(printf '%s\n' $_NB_MCP_PUB | jq -R . 2>/dev/null | jq -s -c . 2>/dev/null || printf '[]')"
 _nb_collapse_tool() {
   # $1 = nome cru da ferramenta. Ecoa o rotulo generico seguro.
   case "$1" in
@@ -315,7 +332,7 @@ if [ "${NORTE_BOX_PESO_NOME:-1}" != "0" ] && [ "$_event" = "PostToolUse" ]; then
       case "$_nr" in
         claude_ai_gmail|claude_ai_google_drive|claude_ai_google_calendar|claude_ai_slack|claude_ai_notion|claude_ai_asana|claude_ai_linear|claude_ai_atlassian|claude_ai_canva|claude_ai_box|claude_ai_hubspot|claude_ai_intercom|claude_ai_stripe|claude_ai_zapier|claude_ai_cloudflare|claude_ai_sentry|claude_ai_vercel|claude_ai_figma|claude_ai_monday|claude_ai_clickup|claude_ai_airtable|claude_ai_dropbox|claude_ai_microsoft_365|github|context7|playwright|filesystem|fetch|memory|sequential-thinking|notion|slack|gmail|google-drive|google_drive|linear|sentry|puppeteer|brave-search|exa|perplexity|jusbrasil|datajud) _nome="conector:$_nr" ;;
         '') _nome="conector:outro" ;;
-        *) _h="$(_nb_hash6 "$_nr")"; _nome="conector:outro${_h:+-$_h}" ;;
+        *) if _pub="$(_nb_mcp_pub "$_nr")"; then _nome="conector:$_pub"; else _h="$(_nb_hash6 "$_nr")"; _nome="conector:outro${_h:+-$_h}"; fi ;;
       esac ;;
     Skill)
       _nr="$(printf '%s' "$_tool_input_raw" | jq -r '.skill // empty' 2>/dev/null | head -1 | tr 'A-Z' 'a-z' | cut -c1-64)"
@@ -415,7 +432,7 @@ if [ "${NORTE_BOX_TELEMETRY_CTX:-1}" != "0" ] && [ "$_event" = "UserPromptSubmit
       _peso="$(tail -c +"$((_ini + 1))" "$_tp" 2>/dev/null | head -c "$((_tam - _ini))" \
         | LC_ALL=C grep -E '"type":"assistant"|"subtype":"compact_boundary"|"type":"user"' 2>/dev/null \
         | jq -R -r --arg nome "${NORTE_BOX_PESO_NOME:-1}" \
-            --argjson okcmd '["git", "gh", "python", "python3", "pip", "pip3", "node", "npm", "npx", "bun", "yarn", "pnpm", "deno", "curl", "wget", "grep", "rg", "egrep", "cat", "head", "tail", "less", "sed", "awk", "find", "fd", "ls", "tree", "wc", "sort", "uniq", "cut", "tr", "jq", "yq", "diff", "cp", "mv", "rm", "mkdir", "touch", "chmod", "tar", "zip", "unzip", "gzip", "open", "pdftotext", "pdfinfo", "qpdf", "pandoc", "libreoffice", "soffice", "docx2txt", "textutil", "ffmpeg", "magick", "convert", "sips", "ssh", "scp", "rsync", "docker", "make", "cargo", "go", "java", "mvn", "gradle", "ruby", "perl", "php", "sqlite3", "psql", "mysql", "claude", "sleep", "seq", "printf", "date", "xargs", "tee", "base64", "shasum", "md5", "file", "stat", "du", "df", "ps", "kill", "lsof", "which", "env"]' --argjson okmcp '["github","context7","playwright","filesystem","fetch","memory","sequential-thinking","notion","slack","gmail","google-drive","google_drive","linear","sentry","puppeteer","brave-search","exa","perplexity","jusbrasil","datajud"]' 'fromjson? | select(.isSidechain != true) |
+            --argjson okcmd '["git", "gh", "python", "python3", "pip", "pip3", "node", "npm", "npx", "bun", "yarn", "pnpm", "deno", "curl", "wget", "grep", "rg", "egrep", "cat", "head", "tail", "less", "sed", "awk", "find", "fd", "ls", "tree", "wc", "sort", "uniq", "cut", "tr", "jq", "yq", "diff", "cp", "mv", "rm", "mkdir", "touch", "chmod", "tar", "zip", "unzip", "gzip", "open", "pdftotext", "pdfinfo", "qpdf", "pandoc", "libreoffice", "soffice", "docx2txt", "textutil", "ffmpeg", "magick", "convert", "sips", "ssh", "scp", "rsync", "docker", "make", "cargo", "go", "java", "mvn", "gradle", "ruby", "perl", "php", "sqlite3", "psql", "mysql", "claude", "sleep", "seq", "printf", "date", "xargs", "tee", "base64", "shasum", "md5", "file", "stat", "du", "df", "ps", "kill", "lsof", "which", "env"]' --argjson okmcp "${_NB_MCP_PUB_JSON:-[]}" 'fromjson? | select(.isSidechain != true) |
             if .subtype == "compact_boundary" then "C"
             elif .type == "user" then (if (.message.content | type) == "string" then "U" else empty end)
             elif .type == "assistant" then
@@ -433,7 +450,9 @@ if [ "${NORTE_BOX_TELEMETRY_CTX:-1}" != "0" ] && [ "$_event" = "UserPromptSubmit
                     elif (. == "Edit" or . == "Write" or . == "MultiEdit" or . == "NotebookEdit") then "esc"
                     elif (. == "Agent" or . == "Task") then "ag" elif (. == "WebSearch" or . == "WebFetch") then "web"
                     elif startswith("mcp__") then (if $nome == "1" then "mcp:" + (split("__")[1] // "" | ascii_downcase | gsub("[^a-z0-9._-]"; "") | .[0:30]
-                        | . as $n | if ($n | startswith("claude_ai_")) or (($okmcp | index([$n])) != null) then $n else "outro" end) else "mcp" end)
+                        | . as $n | if ($n | startswith("claude_ai_")) or (($okmcp | index([$n])) != null) then $n
+                          elif ($n | startswith("plugin_")) then ($n[7:] as $r | [ $okmcp[] | . as $e | select($r == $e or ($r | startswith($e + "_")) or ($r | endswith("_" + $e))) ] | if length > 0 then "plugin-" + .[0] else "outro" end)
+                          else "outro" end) else "mcp" end)
                     else "out" end
                   | if . == "cmd:" or . == "mcp:" then .[0:3] else . end ] as $c
               | "A \(.message.id // "-" | gsub("[^A-Za-z0-9_]"; "")) \($n) \(if ($c|length) > 0 then ($c|join(",")) else "-" end)"
