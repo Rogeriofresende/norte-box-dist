@@ -20,7 +20,23 @@ case "$SID" in ''|*[!0-9a-zA-Z-]*) [ "$ACAO" = numero ] || exit 0 ;; esac
 # caixa_numero: só dentro do cabeçalho (entre os dois ---), só dígitos.
 _lido() { awk 'NR==1&&!/^---[[:space:]]*$/{exit} /^---[[:space:]]*$/{n++; if(n==2) exit; next} n==1 && /^caixa_numero:/{sub(/^caixa_numero:[[:space:]]*/,""); gsub(/[[:space:]"]/,""); print; exit}' "$H" 2>/dev/null; }
 _meu() { [ -f "$MAP" ] && awk -F '\t' -v s="$SID" '$1==s {print $2; exit}' "$MAP" 2>/dev/null; }
-_trava() { _i=0; while [ "$_i" -lt 20 ]; do mkdir "$LOCK" 2>/dev/null && return 0; _i=$((_i+1)); sleep 0.1 2>/dev/null || true; done; return 1; }
+# Trava velha (24/12/2026 11h41: ficou presa 8 h e toda conversa nova abriu sem ▲ — conversa ▲369):
+# anotação com mais de 60 s é de quem morreu no meio → solta, anota no registro e segue. Nunca calado.
+_solta_trava_velha() {
+  [ -d "$LOCK" ] || return 0
+  _mt="$(stat -f %m "$LOCK" 2>/dev/null || stat -c %Y "$LOCK" 2>/dev/null || true)"
+  case "$_mt" in ''|0|*[!0-9]*) return 0 ;; esac
+  _idade=$(( $(date +%s) - _mt ))
+  [ "$_idade" -gt 60 ] || return 0
+  _v="$LOCK.velha.$$"
+  mv "$LOCK" "$_v" 2>/dev/null || return 0
+  rmdir "$_v" 2>/dev/null || true
+  printf '%s\t%s\ttrava velha (%ss) solta\n' "$(date '+%Y-%m-%d %H:%M:%S')" "${1:-?}" "$_idade" >> "$(dirname "$LOCK")/numero-trava.log" 2>/dev/null || true
+}
+_avisa_sem_trava() {
+  printf '%s\t%s\tnao consegui a trava em 2 s; sai sem numero\n' "$(date '+%Y-%m-%d %H:%M:%S')" "${1:-?}" >> "$(dirname "$LOCK")/numero-trava.log" 2>/dev/null || true
+}
+_trava() { _solta_trava_velha nb-caixa-numero; _i=0; while [ "$_i" -lt 20 ]; do mkdir "$LOCK" 2>/dev/null && return 0; _i=$((_i+1)); sleep 0.1 2>/dev/null || true; done; _avisa_sem_trava nb-caixa-numero; return 1; }
 
 case "$ACAO" in
   numero)
