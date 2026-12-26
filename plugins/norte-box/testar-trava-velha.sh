@@ -25,4 +25,10 @@ novo; velha
 echo '{"session_id":"sb-1","workspace":{"current_dir":"/tmp"}}' | env -i HOME="$T" PATH="$PATH" bash "$D/bin/norte-statusline" >/dev/null 2>&1
 ok "$(awk -F '\t' '$1=="sb-1"{print $2}' "$T/.norte-box/conversas.map")" 961 "barra com trava velha -> ▲961"
 
+# 20 barras ao mesmo tempo com trava velha: 1 só solta, nenhum número repetido (pedido do conselho caixa0373)
+novo; velha
+for i in $(seq 1 20); do (echo "{\"session_id\":\"p$i\",\"workspace\":{\"current_dir\":\"/tmp\"}}" | env -i HOME="$T" PATH="$PATH" bash "$D/bin/norte-statusline" >/dev/null 2>&1) & done; wait
+ok "$(grep -c 'trava velha' "$T/.norte-box/numero-trava.log")" 1 "20 juntas: a trava velha é solta 1 vez só"
+ok "$(cut -f2 "$T/.norte-box/conversas.map" | sort | uniq -d | wc -l | tr -d ' ')" 0 "20 juntas: nenhum número repetido"
+
 echo; echo "RESULTADO: $F falha(s) em $N casos"; [ "$F" = 0 ]

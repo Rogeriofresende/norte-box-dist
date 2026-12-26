@@ -24,14 +24,17 @@ _meu() { [ -f "$MAP" ] && awk -F '\t' -v s="$SID" '$1==s {print $2; exit}' "$MAP
 # anotação com mais de 60 s é de quem morreu no meio → solta, anota no registro e segue. Nunca calado.
 _solta_trava_velha() {
   [ -d "$LOCK" ] || return 0
-  _mt="$(stat -c %Y "$LOCK" 2>/dev/null || stat -f %m "$LOCK" 2>/dev/null || true)"   # GNU antes: no Linux "stat -f" é outra coisa
-  case "$_mt" in ''|0|*[!0-9]*) return 0 ;; esac
-  _idade=$(( $(date +%s) - _mt ))
-  [ "$_idade" -gt 60 ] || return 0
-  _v="$LOCK.velha.$$"
-  mv "$LOCK" "$_v" 2>/dev/null || return 0
-  rmdir "$_v" 2>/dev/null || true
-  printf '%s\t%s\ttrava velha (%ss) solta\n' "$(date '+%Y-%m-%d %H:%M:%S')" "${1:-?}" "$_idade" >> "$(dirname "$LOCK")/numero-trava.log" 2>/dev/null || true
+  _idade_de() { _m="$(stat -c %Y "$1" 2>/dev/null || stat -f %m "$1" 2>/dev/null || true)"; case "$_m" in ''|0|*[!0-9]*) echo 0 ;; *) echo $(( $(date +%s) - _m )) ;; esac; }
+  [ "$(_idade_de "$LOCK")" -gt 60 ] || return 0
+  # só 1 por vez limpa (senão 2 limpadores apagam a trava nova um do outro); limpador preso há >60 s também sai
+  _L="$LOCK.limpeza"
+  [ -d "$_L" ] && [ "$(_idade_de "$_L")" -gt 60 ] && rmdir "$_L" 2>/dev/null
+  mkdir "$_L" 2>/dev/null || return 0
+  _idade="$(_idade_de "$LOCK")"
+  if [ -d "$LOCK" ] && [ "$_idade" -gt 60 ] && rmdir "$LOCK" 2>/dev/null; then
+    printf '%s\t%s\ttrava velha (%ss) solta\n' "$(date '+%Y-%m-%d %H:%M:%S')" "${1:-?}" "$_idade" >> "$(dirname "$LOCK")/numero-trava.log" 2>/dev/null || true
+  fi
+  rmdir "$_L" 2>/dev/null || true
 }
 _avisa_sem_trava() {
   printf '%s\t%s\tnao consegui a trava em 2 s; sai sem numero\n' "$(date '+%Y-%m-%d %H:%M:%S')" "${1:-?}" >> "$(dirname "$LOCK")/numero-trava.log" 2>/dev/null || true
