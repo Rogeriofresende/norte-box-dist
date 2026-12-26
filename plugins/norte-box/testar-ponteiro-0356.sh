@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Teste do conserto A (nb-ponteiro-reaponta) — HOME de mentira, nada publicado. VELHO=0.3.55, NOVO=conserto.
 set -u
+export NORTE_CONSENT_VERSION="${NORTE_CONSENT_VERSION:-5}"  # 0.3.67: este teste antigo monta a casa com o termo 5
 VELHO=$(mktemp -d)/v; mkdir -p "$VELHO"; git -C ~/norte-box-dist-nrt997988 archive origin/main plugins/norte-box | tar -x -C "$VELHO"; VELHO="$VELHO/plugins/norte-box"
 NOVO=~/norte-box-dist-nrt997988/plugins/norte-box
 T=/tmp/nb-7988/conserto-$(date +%s); mkdir -p "$T"; N=0; PASS=0; FAIL=0

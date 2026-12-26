@@ -4,6 +4,7 @@
 # Prova: (1) cada formato vira o código certo · (2) a saída continua "SEM OBJETIVO" igual · (3) nenhum texto do
 # bilhete sai · (4) o nb-passo junta o formato só se limpo e fresco · (5) bilhete COM objetivo não deixa rastro.
 set -u
+export NORTE_CONSENT_VERSION="${NORTE_CONSENT_VERSION:-5}"  # 0.3.67: este teste antigo monta a casa com o termo 5
 CX="$(cd "$(dirname "$0")" && pwd)"
 T="$(mktemp -d /tmp/nb0357.XXXXXX)"
 PASS=0; FAIL=0

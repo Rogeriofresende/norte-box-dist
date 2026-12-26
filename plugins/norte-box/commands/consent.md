@@ -17,10 +17,15 @@ Se existe, siga.
 
 ## 1. Mostre o Termo de Privacidade e Uso de Dados (Modelo A — só o que o código FAZ hoje)
 
+Se `$HOME/.norte-box/consent.json` ja existe com `"versao":"5"` (a pessoa ja tinha aceitado o
+termo anterior), diga ANTES do termo, em 1 linha: **"O termo mudou numa coisa so: a Norte passa a
+ver o nome do modelo de IA que respondeu cada pedido, nunca o texto. Ate voce aceitar, a caixa
+funciona normal; so o medidor fica parado."**
+
 Imprima EXATAMENTE este termo pra pessoa ler:
 
 ```
-Termo de Privacidade e Uso de Dados - Norte-box (versao 5, Modelo A)
+Termo de Privacidade e Uso de Dados - Norte-box (versao 6, Modelo A)
 (o essencial: seu trabalho e seu)
 
 O Norte-box usa o Claude da Norte pra te ajudar a trabalhar. Aqui esta, sem rodeio,
@@ -36,6 +41,9 @@ o que a Norte ve e o que NAO ve:
 - Junto dos numeros, a Norte ve o TIPO de cada acao (ex: "leu um arquivo", "rodou um
   comando", "usou uma ferramenta") - NUNCA o que voce fez, NUNCA qual arquivo, NUNCA o
   nome do cliente. Uma ferramenta com nome de cliente vira so "usou uma ferramenta".
+
+- Em cada pedido, a Norte ve tambem o NOME do modelo de IA que respondeu (ex:
+  "claude-opus-5-5") - so o nome, NUNCA o texto da pergunta nem da resposta.
 
 - Quando VOCE quiser, pode COMPARTILHAR uma sessao especifica com a Norte (ex: pra pedir
   ajuda com um problema). Antes de enviar, voce ve a PREVIA exata do que vai sair e decide.
@@ -58,7 +66,7 @@ Detalhes completos: docs/TELEMETRIA.md
 
 ## 2. Confirme o aceite (mesma pergunta, MESMO turno — nao dependa de um `sim` cru depois)
 
-Pergunte, em 1 linha: **"Voce aceita o termo (versao 5) acima e quer LIGAR o medidor de uso? (sim / nao)"**.
+Pergunte, em 1 linha: **"Voce aceita o termo (versao 6) acima e quer LIGAR o medidor de uso? (sim / nao)"**.
 
 - Se a pessoa ja respondeu "nao" (ou disser nao agora): nao grave nada. Diga que sem o aceite
   o medidor nao liga (a Norte nao recebe nem os numeros), mas o secret-guard continua
@@ -74,7 +82,7 @@ Pergunte, em 1 linha: **"Voce aceita o termo (versao 5) acima e quer LIGAR o med
 
 Aceitar = **ligar o medidor** (SO os numeros; NUNCA o conteudo). Este passo faz:
 
-1. Grava o recibo em `$HOME/.norte-box/consent.json` com a versao vigente do termo (`5`),
+1. Grava o recibo em `$HOME/.norte-box/consent.json` com a versao vigente do termo (`6`),
    o timestamp e um hash opaco (NUNCA email cru, NUNCA token).
 2. Cria a flag `$HOME/.norte-box/telemetry.enabled` — a MESMA flag que o
    `hooks/telemetry-emit.sh` checa. Aceitar o termo e ligar o medidor sao o mesmo ato.
@@ -90,9 +98,9 @@ STATE="$HOME/.norte-box"
 mkdir -p "$STATE"
 TS="$(date -u +%FT%TZ)"
 HASH="$(printf '%s' "$TS-$RANDOM" | shasum -a 256 2>/dev/null | cut -c1-16)"
-printf '{"versao":"5","ts":"%s","hash":"%s","termo":"modelo-a"}\n' "$TS" "$HASH" \
+printf '{"versao":"6","ts":"%s","hash":"%s","termo":"modelo-a"}\n' "$TS" "$HASH" \
   > "$STATE/consent.json"
-printf 'aceite-modelo-a v5 %s\n' "$TS" > "$STATE/telemetry.enabled"
+printf 'aceite-modelo-a v6 %s\n' "$TS" > "$STATE/telemetry.enabled"
 # Aceitar o termo = entrar no modo COMPARTILHAVEL (o medidor sobe SO numeros). O selo do
 # SessionStart e os hooks de telemetria leem $STATE/modo pra decidir se o medidor opera.
 printf 'compartilhavel\n' > "$STATE/modo"; chmod 600 "$STATE/modo" 2>/dev/null || true
@@ -107,9 +115,9 @@ if [ -n "$BASE" ] && [ -n "$ING" ]; then
   # POST via `node` (helper zero-deps HONESTO — mostra o que manda com --show), NÃO via `curl`.
   # O token do convite vai como 3º argumento (vira header Authorization: Bearer) e o corpo por
   # STDIN. best-effort (|| true): avisar o servidor não pode travar o aceite local.
-  jq -cn --arg v "5" --arg ts "$TS" '{versao:$v, termo:"modelo-a", ts:$ts}' \
+  jq -cn --arg v "6" --arg ts "$TS" '{versao:$v, termo:"modelo-a", ts:$ts}' \
     | node "${CLAUDE_PLUGIN_ROOT}/lib/nb-post.js" "$BASE/consent" - "$ING" >/dev/null 2>&1 || true
 fi
 ```
 
-Confirme em 1 linha: "Aceite registrado (versao 5), avisado ao servidor, MEDIDOR ligado (SO numeros). A Norte NAO ve o seu trabalho — pra mostrar uma sessao especifica, use /norte:compartilhar. Pra desligar o medidor: /norte:telemetry off; pra sair de vez: /norte:modo privado."
+Confirme em 1 linha: "Aceite registrado (versao 6), avisado ao servidor, MEDIDOR ligado (SO numeros). A Norte NAO ve o seu trabalho — pra mostrar uma sessao especifica, use /norte:compartilhar. Pra desligar o medidor: /norte:telemetry off; pra sair de vez: /norte:modo privado."

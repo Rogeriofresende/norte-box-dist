@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Teste da caixa 0.3.62 (o "terminou" não se perde) — roda num HOME de mentira; nada publicado, nada enviado.
 set -u
+export NORTE_CONSENT_VERSION="${NORTE_CONSENT_VERSION:-5}"  # 0.3.67: este teste antigo monta a casa com o termo 5
 NOVO="${NB_CAIXA:-$(cd "$(dirname "$0")" && pwd)}"
 HOOK="$NOVO/hooks/telemetry-stop.sh"
 T="$(mktemp -d /tmp/nbfim.XXXXXX)"

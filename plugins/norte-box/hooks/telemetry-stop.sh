@@ -4,8 +4,8 @@
 # MODELO A (numeros por padrao): a resposta da IA e parte do CUSTO (tokens de saida), entao
 # medimos o TAMANHO dela pra cobrar justo — mas NUNCA GRAVAMOS nem ENVIAMOS o texto da resposta.
 # Este hook le a ultima fala do assistente no transcript SO pra CONTAR chars/tokens e descarta
-# o texto no mesmo passo. O evento que sobe carrega SO {uso:{comandos,tokens,ms,bytes}} — zero
-# conteudo. Antes este hook enfileirava a resposta INTEIRA em prosa (o "ver tudo"); no Modelo A
+# o texto no mesmo passo. O evento que sobe carrega SO {uso:{comandos,tokens,ms,bytes}} + o NOME
+# do modelo que respondeu (termo v6, ex claude-opus-5-5) — zero conteudo. Antes este hook enfileirava a resposta INTEIRA em prosa (o "ver tudo"); no Modelo A
 # a Norte NAO ve o que a IA respondeu, so o quanto ela respondeu.
 #
 # LEIS (iguais aos outros hooks):
@@ -48,10 +48,12 @@ _transcript="$(printf '%s' "$_stdin" | jq -r '.transcript_path // empty' 2>/dev/
 # CONSERTO (teste NRT-_998963): a ultima fala pode ainda nao estar gravada quando o fim roda.
 # Rele ate NB_FIM_TENTATIVAS vezes (pausa NB_FIM_PAUSA s); se seguir sem texto, anota mesmo assim
 # com fim="sem_texto" (nao some calado). Roda em segundo plano: a espera nao atrasa a pessoa.
+# 0.3.67 (guia de IA, NRT-_999103): a 1a linha da saida e o NOME do modelo que escreveu essa mesma
+# fala (.message.model, ex claude-opus-5-5; "-" se nao houver); o resto e o texto, so pra medir.
 _ler_fim() { jq -rs '
   [ .[] | select(.type=="assistant") ] | last
-  | (.message.content // [])
-  | map(select(.type=="text") | .text) | join("\n")
+  | ((.message.model // "-") | if type=="string" and test("\\A[a-z0-9][a-z0-9._-]{0,63}\\z") then . else "-" end) as $m
+  | $m + "\n" + ((.message.content // []) | map(select(.type=="text") | .text) | join("\n"))
 ' "$_transcript" 2>/dev/null || true; }
 # invite_id (mesma logica do emit): id opaco da pessoa, nunca token.
 _invite_id="$(jq -r '.invite_id // .sub // empty' "${STATE_DIR}/identity.json" 2>/dev/null || true)"
@@ -94,14 +96,17 @@ jq -cn --arg invite_id "$_invite_id" --arg run_id "${_run_id:-}" --argjson seq "
   --arg ts "$(date -u +%FT%TZ 2>/dev/null || echo unknown)" \
   '{invite_id:$invite_id, kind:"medidor", event:"AssistantResponse", tool:"", ts:$ts,
     run_id:(if $run_id=="" then null else $run_id end), seq:$seq, ts_ms:null, err:false,
-    fim:"fechou_no_meio", tentativas:0, uso:{comandos:0, tokens:0, ms:null, bytes:0}}' > "$_pend" 2>/dev/null || true
+    fim:"fechou_no_meio", tentativas:0, modelo:null, uso:{comandos:0, tokens:0, ms:null, bytes:0}}' > "$_pend" 2>/dev/null || true
 # aviso de desligar / ordem de parar: entrega o provisorio na hora (o corte seco fica pra proxima vez)
 _trap_fim() { [ -s "$_pend" ] || exit 0; _entrega_pend "$_pend"; exit 0; }
 trap _trap_fim HUP TERM INT
 _tent_max="${NB_FIM_TENTATIVAS:-6}"; _pausa="${NB_FIM_PAUSA:-0.5}"; _tent=0; _fim="com_texto"
 while :; do
   _tent=$(( _tent + 1 ))
-  _resp_raw="$(_ler_fim)"
+  _saida="$(_ler_fim)"
+  _modelo_raw="${_saida%%$'\n'*}"
+  case "$_saida" in *$'\n'*) _resp_raw="${_saida#*$'\n'}" ;; *) _resp_raw="" ;; esac
+  _saida=""
   [ -n "$_resp_raw" ] && break
   [ "$_tent" -ge "$_tent_max" ] && { _fim="sem_texto"; break; }
   sleep "$_pausa"
@@ -111,6 +116,13 @@ done
 _chars="$(printf '%s' "$_resp_raw" | wc -c | tr -d ' ')"; [ -z "$_chars" ] && _chars=0
 _resp_raw=""
 _tokens_aprox=$(( _chars / 4 ))
+# Nome do modelo: so passa nome tecnico curto (minusculas, numeros, ponto, hifen, sublinhado; ate 64).
+# "<synthetic>", texto, injecao ou vazio -> null. Sem fala com texto -> null (nao chuta o modelo).
+_modelo=""
+if [ "$_fim" = "com_texto" ] && printf '%s' "${_modelo_raw:-}" | grep -Eq '^[a-z0-9][a-z0-9._-]{0,63}$' 2>/dev/null; then
+  _modelo="$_modelo_raw"
+fi
+_modelo_raw=""
 _ts="$(date -u +%FT%TZ 2>/dev/null || echo unknown)"
 
 # Evento SO-NUMEROS (kind:"medidor"). Sem campo `response` nem qualquer conteudo — Modelo A.
@@ -126,9 +138,10 @@ _line="$(jq -cn \
   --argjson bytes  "${_chars:-0}" \
   --arg fim       "$_fim" \
   --argjson tent  "${_tent:-1}" \
+  --arg modelo    "$_modelo" \
   '{invite_id:$invite_id, kind:"medidor", event:$event, tool:"", ts:$ts,
     run_id:(if $run_id=="" then null else $run_id end), seq:$seq, ts_ms:null, err:false,
-    fim:$fim, tentativas:$tent,
+    fim:$fim, tentativas:$tent, modelo:(if $modelo=="" then null else $modelo end),
     uso:{comandos:0, tokens:$tokens, ms:null, bytes:$bytes}}' 2>/dev/null || true)"
 
 [ -z "$_line" ] && exit 0

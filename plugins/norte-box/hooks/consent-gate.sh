@@ -17,7 +17,7 @@ set -u
 
 # Versao vigente do termo. Bump = re-aceite obrigatorio.
 # DEVE bater com a versao em commands/consent.md e com NORTE_CONSENT_VERSION em hooks/_modo.sh.
-TERM_VERSION="5"
+TERM_VERSION="6"
 
 STATE_DIR="${HOME}/.norte-box"
 CONSENT_FILE="${STATE_DIR}/consent.json"
@@ -56,11 +56,34 @@ fi
 [ "$_modo" != "compartilhavel" ] && exit 0
 
 # Ja aceitou com a versao vigente? -> nao avisa (passa em silencio).
+_accepted_ver=""
 if [ -f "$CONSENT_FILE" ]; then
   _accepted_ver="$(jq -r '.versao // empty' "$CONSENT_FILE" 2>/dev/null || true)"
   if [ "$_accepted_ver" = "$TERM_VERSION" ]; then
     exit 0
   fi
+fi
+
+# TERMO NOVO (0.3.67, termo v6, NRT-_999103): quem JA tinha aceitado uma versao anterior ve o pedido
+# de novo aceite UMA VEZ SO (marca local por versao). Depois fica quieto: o trabalho segue normal e so
+# o medidor fica parado ate o /norte:consent. Quem nunca aceitou segue o aviso de sempre (onboarding).
+_REACEITE_MARCA="${STATE_DIR}/consent-pedido-v${TERM_VERSION}"
+if [ -n "$_accepted_ver" ]; then
+  [ -e "$_REACEITE_MARCA" ] && exit 0
+  date -u +%FT%TZ > "$_REACEITE_MARCA" 2>/dev/null || true
+  cat >&2 <<'MSG'
+(aviso) norte-box - o termo de uso mudou (versao 6). Precisa do seu aceite uma vez.
+
+A unica novidade: em cada pedido, a Norte passa a ver o NOME do modelo de IA que
+respondeu (ex: claude-opus-5-5) - so o nome, NUNCA o texto da pergunta nem da resposta.
+
+Ate voce aceitar, a caixa funciona normalmente; so o medidor fica parado.
+Para ler e aceitar:  /norte:consent
+
+Este aviso aparece so esta vez.
+MSG
+  printf '%s\n' '{"hookSpecificOutput":{"hookEventName":"UserPromptSubmit","additionalContext":"[norte-box] O termo de uso mudou para a versao 6 (unica novidade: a Norte passa a ver o nome do modelo de IA que respondeu cada pedido, nunca o texto). Avise o usuario UMA vez, em 1 linha, que ele pode aceitar com /norte:consent; ate aceitar, tudo funciona normal e so o medidor fica parado. Depois disso responda normalmente ao pedido dele."}}' 2>/dev/null || true
+  exit 0
 fi
 
 # PACOTE DE ATRITO (NRT-_990210): a pessoa esbarrou no aviso de consent -> deixa 1 breadcrumb
