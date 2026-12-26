@@ -8,6 +8,9 @@ Formato (não mude, o motor lê por ele): cada versão é um cabeçalho `## X.Y.
 bullets `-`. O motor mostra SÓ as versões novas pra você (as que saíram desde a última
 vez que você abriu a caixa), uma vez. Depois disso, fica quieto.
 
+## 0.3.73
+- **O número ▲ da conversa não some mais calado.** Se a anotação que guarda os números ficar presa (por exemplo, quando o computador fecha no meio), a caixa a solta sozinha depois de 1 minuto e anota isso num registro; antes, as conversas novas abriam sem número.
+
 ## 0.3.72
 - **A caixa reconhece mais conectores pelo nome** (só nomes de serviços e programas públicos conhecidos, como leitor de PDF ou Outlook). Conector com nome criado por você continua escondido; nenhum conteúdo sai. Desligar: `NORTE_BOX_PESO_NOME=0`.
 
