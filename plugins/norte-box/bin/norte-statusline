@@ -34,6 +34,25 @@ set -u
 STATE_DIR="${HOME}/.norte-box"
 MAP="${STATE_DIR}/conversas.map"
 LOCK="${STATE_DIR}/conversas.map.lock"   # lock por mkdir (atomico e portatil)
+# Trava velha (24/12/2026 11h41: ficou presa 8 h e toda conversa nova abriu sem ▲ — conversa ▲369):
+# anotação com mais de 60 s é de quem morreu no meio → solta, anota no registro e segue. Nunca calado.
+_solta_trava_velha() {
+  [ -d "$LOCK" ] || return 0
+  _idade_de() { _m="$(stat -c %Y "$1" 2>/dev/null || stat -f %m "$1" 2>/dev/null || true)"; case "$_m" in ''|0|*[!0-9]*) echo 0 ;; *) echo $(( $(date +%s) - _m )) ;; esac; }
+  [ "$(_idade_de "$LOCK")" -gt 60 ] || return 0
+  # só 1 por vez limpa (senão 2 limpadores apagam a trava nova um do outro); limpador preso há >60 s também sai
+  _L="$LOCK.limpeza"
+  [ -d "$_L" ] && [ "$(_idade_de "$_L")" -gt 60 ] && rmdir "$_L" 2>/dev/null
+  mkdir "$_L" 2>/dev/null || return 0
+  _idade="$(_idade_de "$LOCK")"
+  if [ -d "$LOCK" ] && [ "$_idade" -gt 60 ] && rmdir "$LOCK" 2>/dev/null; then
+    printf '%s\t%s\ttrava velha (%ss) solta\n' "$(date '+%Y-%m-%d %H:%M:%S')" "${1:-?}" "$_idade" >> "$(dirname "$LOCK")/numero-trava.log" 2>/dev/null || true
+  fi
+  rmdir "$_L" 2>/dev/null || true
+}
+_avisa_sem_trava() {
+  printf '%s\t%s\tnao consegui a trava em 2 s; sai sem numero\n' "$(date '+%Y-%m-%d %H:%M:%S')" "${1:-?}" >> "$(dirname "$LOCK")/numero-trava.log" 2>/dev/null || true
+}
 
 # --- 1) Consome stdin SEMPRE (evita SIGPIPE). E dado, jamais comando. ---
 _stdin="$(cat 2>/dev/null || true)"
@@ -87,6 +106,7 @@ _resolve_n() {
 
   # 4b) Nao existe -> precisa atribuir o proximo N. Lock curto por mkdir (atomico).
   #     Se nao conseguir o lock em ~1s, degrada (sem N) em vez de travar a barra.
+  _solta_trava_velha norte-statusline
   _got_lock=""
   _i=0
   while [ "$_i" -lt 10 ]; do
@@ -94,7 +114,7 @@ _resolve_n() {
     _i=$((_i + 1))
     sleep 0.1 2>/dev/null || true
   done
-  [ -n "$_got_lock" ] || return 0
+  [ -n "$_got_lock" ] || { _avisa_sem_trava norte-statusline; return 0; }
   # trava garantida liberada em qualquer saida desta funcao
   # (retornos abaixo passam por aqui via 'trap'-menos: liberamos explicitamente)
 
