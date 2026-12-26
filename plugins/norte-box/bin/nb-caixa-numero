@@ -24,7 +24,7 @@ _meu() { [ -f "$MAP" ] && awk -F '\t' -v s="$SID" '$1==s {print $2; exit}' "$MAP
 # anotação com mais de 60 s é de quem morreu no meio → solta, anota no registro e segue. Nunca calado.
 _solta_trava_velha() {
   [ -d "$LOCK" ] || return 0
-  _mt="$(stat -f %m "$LOCK" 2>/dev/null || stat -c %Y "$LOCK" 2>/dev/null || true)"
+  _mt="$(stat -c %Y "$LOCK" 2>/dev/null || stat -f %m "$LOCK" 2>/dev/null || true)"   # GNU antes: no Linux "stat -f" é outra coisa
   case "$_mt" in ''|0|*[!0-9]*) return 0 ;; esac
   _idade=$(( $(date +%s) - _mt ))
   [ "$_idade" -gt 60 ] || return 0
