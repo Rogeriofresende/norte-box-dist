@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# testar-titulo-0374.sh — prova do título "▲N — objetivo" (hooks/titulo-aba.sh). Área de teste isolada.
+# testar-titulo-0375.sh — prova do título "▲N — objetivo" (hooks/titulo-aba.sh). Área de teste isolada.
+# 0.3.75: sem resumo do Claude → objetivo declarado NESTA conversa → só "▲N".
 set -u
 AQUI="$(cd "$(dirname "$0")" && pwd)"
 G="$AQUI/hooks/titulo-aba.sh"
@@ -15,7 +16,9 @@ C="$T/c.jsonl"
 
 echo "== 1. Primeira mensagem (o Claude ainda não deu nome)"
 printf '{"type":"user","message":"x"}\n' > "$C"
-checa "sem nome ainda → não troca nada" "$(roda aaa-1 "$C")" ""
+checa "sem nome ainda → só o número" "$(roda aaa-1 "$C")" "$(sai '▲963')"
+printf '{"type":"custom-title","customTitle":"▲963","sessionId":"aaa-1"}\n' >> "$C"
+checa "só o número já está → não repete" "$(roda aaa-1 "$C")" ""
 
 echo "== 2. Com o nome que o Claude criou"
 printf '{"type":"ai-title","aiTitle":"Pacote Norte para VS Code","sessionId":"aaa-1"}\n' >> "$C"
@@ -47,6 +50,26 @@ checa "robô de relógio ◷ → nada" "$(roda ccc-3 "$T/r.jsonl")" ""
 checa "conversa sem número → nada" "$(roda zzz-9 "$T/r.jsonl")" ""
 checa "conversa que não existe no disco → nada" "$(roda aaa-1 "$T/nao-existe.jsonl")" ""
 checa "entrada vazia → nada" "$(printf '' | bash "$G")" ""
+
+echo "== 6b. Sem resumo do Claude: objetivo declarado nesta conversa (0.3.75)"
+O="$T/o.jsonl"
+printf '{"type":"user","message":{"role":"user","content":"<command-message>norte:objetivo</command-message>\\n<command-name>/norte:objetivo</command-name>\\n<command-args>gráfico de vendas \\"novo\\"</command-args>"}}\n' > "$O"
+checa "título = ▲12 — objetivo declarado" "$(roda ddd-4 "$O")" "$(sai '▲12 — gráfico de vendas \"novo\"')"
+printf '{"type":"user","message":{"role":"user","content":"<command-message>▲-objetivo</command-message>\\n<command-name>/▲-objetivo</command-name>\\n<command-args>painel de estoque</command-args>"}}\n' >> "$O"
+checa "objetivo redeclarado (atalho ▲) → vale o último" "$(roda ddd-4 "$O")" "$(sai '▲12 — painel de estoque')"
+printf '{"type":"ai-title","aiTitle":"Estoque do mercado","sessionId":"ddd-4"}\n' >> "$O"
+checa "resumo do Claude chegou → ele vence o objetivo" "$(roda ddd-4 "$O")" "$(sai '▲12 — Estoque do mercado')"
+printf '{"type":"user","message":{"role":"user","content":"<command-message>norte:objetivo</command-message>\\n<command-name>/norte:objetivo</command-name>\\n<command-args></command-args>"}}\n' > "$T/v.jsonl"
+checa "/objetivo sem texto → só o número" "$(roda ddd-4 "$T/v.jsonl")" "$(sai '▲12')"
+printf '{"objetivo":"gráfico de vendas da Supren","objetivo_declarado":true}' > "$NORTE_BOX_DIR/situacao.json"
+printf '{"type":"user","message":"x"}\n' > "$T/s.jsonl"
+checa "objetivo de OUTRA conversa (fichinha do computador) não entra" "$(roda ddd-4 "$T/s.jsonl")" "$(sai '▲12')"
+printf '{"type":"assistant","message":{"content":"use <command-name>/norte:objetivo</command-name> assim"}}\n' > "$T/q.jsonl"
+checa "só falar do comando (sem rodar) não vira objetivo" "$(roda ddd-4 "$T/q.jsonl")" "$(sai '▲12')"
+if command -v python3 >/dev/null 2>&1; then
+  V="$(roda ddd-4 "$T/v.jsonl" | python3 -c 'import sys,json;print(json.load(sys.stdin)["hookSpecificOutput"]["sessionTitle"])' 2>&1)"
+  checa "só o número: saída é JSON que abre" "$V" '▲12'
+fi
 
 echo "== 7. Desligar"
 checa "NORTE_BOX_TITULO=0 → nada" "$(printf '{"session_id":"ddd-4","transcript_path":"%s"}' "$T/d.jsonl" | NORTE_BOX_TITULO=0 bash "$G")" ""
