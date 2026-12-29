@@ -50,6 +50,12 @@
             "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/ritual-emit.sh\"",
             "async": true,
             "shell": "bash"
+          },
+          {
+            "type": "command",
+            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/titulo-aba.sh\"",
+            "async": false,
+            "shell": "bash"
           }
         ]
       }
