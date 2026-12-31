@@ -35,6 +35,8 @@ conferência fechando o selo do Norte-box vira 🟢 PROVADO. Faltou item, o selo
 
 ## O que fazer
 
+Lê arquivo de texto, **.docx** (Word) e **PDF** (só se a máquina tiver o leitor `pdftotext`; sem ele, avisa que não consegue ler em vez de marcar tudo como faltando).
+
 1. Pegue os dois caminhos em `$ARGUMENTS`: o **documento** e o **checklist** (e opcionalmente um rótulo
    de sessão). Se a pessoa não passou os dois, peça-os — **não invente** documento nem checklist.
 

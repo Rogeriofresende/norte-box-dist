@@ -92,7 +92,8 @@ sys.stdout.write(html.unescape(re.sub(r"<[^>]+>","",x)))' "$_f" 2>/dev/null)"
 # _norte_contrato_espaco — junta quebra de linha, tab e espaco repetido num espaco so (pra ancora que o
 # documento quebrou em 2 linhas ou com espaco duplo). Usado SO quando o casamento literal falha.
 _norte_contrato_espaco() {
-  printf '%s' "${1:-}" | LC_ALL=C tr '\n\r\t' '   ' | LC_ALL=C tr -s ' '
+  # espaco duro do Word (NBSP, bytes C2 A0) tambem vira espaco comum.
+  printf '%s' "${1:-}" | LC_ALL=C sed 's/\xc2\xa0/ /g' | LC_ALL=C tr '\n\r\t' '   ' | LC_ALL=C tr -s ' '
 }
 
 _norte_contrato_ancora_fraca() {
@@ -346,7 +347,7 @@ _norte_contrato_conferir() {
       if [ "$_neg" -eq 1 ]; then
         # o checklist AFIRMOU ausencia, mas a ancora APARECE -> contradiz a fonte -> alucinacao.
         _aluc=$((_aluc+1)); printf 'ALUC  %s (o documento CONTEM "%s", mas o checklist afirma que NAO)\n' "$_desc" "$_ancora"
-      elif [ "$(_norte_contrato_cobertura_suja "$_dref" "$_ancdobra")" = "1" ]; then
+      elif [ "$(_norte_contrato_cobertura_suja "$_docesp" "$(_norte_contrato_espaco "$_ancdobra")")" = "1" ]; then
         # FURO B do Val: a ancora positiva SO aparece colada numa negacao ("nao ha ... foro") -> a fonte
         # NEGA o item, nao o cobre. Cobertura suja -> nao conta como limpa (derruba o verde).
         _suspeita=$((_suspeita+1)); printf 'SUSPEIT %s (o documento so cita "%s" DENTRO de uma negacao — a fonte NEGA, nao cobre)\n' "$_desc" "$_ancora"
