@@ -23,6 +23,27 @@ _doc="${1:-}"
 _chk="${2:-}"
 _sess="${3:-sessao}"
 
+# Caminhos com espaco que chegaram partidos em pedacos (comando sem aspas): procura o corte em que os 2
+# primeiros pedacos juntados sao arquivos que existem; o que sobrar (1 palavra) e a sessao. (Onda 1, NRT-_1005338)
+if [ $# -gt 2 ] && { [ ! -f "$_doc" ] || [ ! -f "$_chk" ]; }; then
+  _pc=("$@"); _np=$#
+  _i=1
+  while [ "$_i" -lt "$_np" ]; do
+    _d="${_pc[*]:0:$_i}"
+    if [ -f "$_d" ]; then
+      _j=$((_i+1))
+      while [ "$_j" -le "$_np" ]; do
+        _c="${_pc[*]:$_i:$((_j-_i))}"; _r="${_pc[*]:$_j}"
+        if [ -f "$_c" ] && [ "$(printf '%s' "$_r" | wc -w | tr -d ' ')" -le 1 ]; then
+          _doc="$_d"; _chk="$_c"; _sess="${_r:-sessao}"; break 2
+        fi
+        _j=$((_j+1))
+      done
+    fi
+    _i=$((_i+1))
+  done
+fi
+
 if [ -z "$_doc" ] || [ -z "$_chk" ]; then
   echo "🟡 nao consegui provar: diga qual documento e qual checklist (uso: nb-contrato-doc <documento> <checklist> [sessao])."
   exit 2

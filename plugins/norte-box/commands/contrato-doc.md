@@ -43,7 +43,7 @@ conferência fechando o selo do Norte-box vira 🟢 PROVADO. Faltou item, o selo
    ```bash
    # resolvedor robusto (mesmo padrao dos outros comandos): acha o nb-contrato-doc em qualquer instalacao.
    BIN="$(command -v nb-contrato-doc || for d in "$CLAUDE_PLUGIN_ROOT/bin" "$(dirname "$CLAUDE_PLUGIN_ROOT")/norte-box/bin" "$HOME"/.claude/plugins/cache/norte-box/norte/*/bin; do [ -x "$d/nb-contrato-doc" ] && { printf '%s' "$d/nb-contrato-doc"; break; }; done)"
-   bash "$BIN" $ARGUMENTS
+   bash "$BIN" "<documento>" "<checklist>" [sessao]   # cada caminho entre aspas (nome com espaco nao parte)
    ```
 
    O motor imprime um bloco humano (✅ ou 🟡), a conferência item a item, e uma linha

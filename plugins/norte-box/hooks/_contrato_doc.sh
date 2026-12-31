@@ -53,6 +53,48 @@ _norte_contrato_dobra() {
 # (FURO A do Val): comprimento util < 3 depois de tirar espacos, OU e uma stop-word isolada (a, e, o, de,
 # da, do, no, na, um, uma, os, as, com, sem, por, que, ...). Ancora fraca casa em qualquer texto -> nao
 # prova nada. Recebe o texto JA dobrado (minuscula/sem acento) pra comparar stop-word de forma estavel.
+# _norte_contrato_texto <documento> — ecoa o TEXTO do documento. .docx: le o texto de dentro do Word (unzip
+#   + awk, ou python3). .pdf: so com pdftotext instalado. Outro arquivo binario: nao le. Sem conseguir ler,
+#   ecoa o motivo e devolve 3 (o chamador recusa com honestidade em vez de marcar tudo orfao). (Onda 1, NRT-_1005338)
+_norte_contrato_texto() {
+  local _f="${1:-}" _t
+  case "$(printf '%s' "$_f" | tr 'A-Z' 'a-z')" in
+    *.docx)
+      if command -v unzip >/dev/null 2>&1; then
+        _t="$(unzip -p "$_f" word/document.xml 2>/dev/null | LC_ALL=C awk '{
+          gsub(/<\/w:p>/, "\n"); gsub(/<w:tab\/>/, " "); gsub(/<w:br\/>/, "\n"); gsub(/<[^>]*>/, "");
+          gsub(/&lt;/, "<"); gsub(/&gt;/, ">"); gsub(/&quot;/, "\""); gsub(/&apos;/, "\047"); gsub(/&amp;/, "\\&"); print }')"
+      fi
+      if [ -z "${_t:-}" ] && command -v python3 >/dev/null 2>&1; then
+        _t="$(python3 -c 'import sys,zipfile,re,html
+x=zipfile.ZipFile(sys.argv[1]).read("word/document.xml").decode("utf-8","replace")
+x=re.sub(r"</w:p>|<w:br/>","\n",x); x=re.sub(r"<w:tab/>"," ",x)
+sys.stdout.write(html.unescape(re.sub(r"<[^>]+>","",x)))' "$_f" 2>/dev/null)"
+      fi
+      [ -n "${_t:-}" ] || { printf 'nao consegui ler o texto deste .docx (arquivo estragado ou falta o unzip). Salve como .txt e tente de novo.'; return 3; }
+      # entidades numericas do Word (&#225; = á) -> letra; sem python3, fica como esta (a dobra ignora).
+      case "$_t" in *'&#'*) command -v python3 >/dev/null 2>&1 && _t="$(printf '%s' "$_t" | python3 -c 'import sys,html;sys.stdout.write(html.unescape(sys.stdin.read()))' 2>/dev/null)" ;; esac
+      printf '%s' "$_t"; return 0 ;;
+    *.pdf)
+      if command -v pdftotext >/dev/null 2>&1; then
+        _t="$(pdftotext -q -layout "$_f" - 2>/dev/null)"
+        [ -n "$_t" ] && { printf '%s' "$_t"; return 0; }
+        printf 'este PDF nao tem texto que eu consiga ler (pode ser imagem escaneada). Mande em .docx ou .txt.'; return 3
+      fi
+      printf 'nao consigo ler PDF nesta maquina (falta o programa pdftotext). Mande o documento em .docx ou .txt.'; return 3 ;;
+  esac
+  if [ "$(LC_ALL=C tr -d '\000' < "$_f" 2>/dev/null | wc -c | tr -d ' ')" != "$(wc -c < "$_f" 2>/dev/null | tr -d ' ')" ]; then
+    printf 'este arquivo nao e de texto (por enquanto leio texto, .docx e PDF com leitor). Salve como .txt e tente de novo.'; return 3
+  fi
+  cat "$_f" 2>/dev/null
+}
+
+# _norte_contrato_espaco — junta quebra de linha, tab e espaco repetido num espaco so (pra ancora que o
+# documento quebrou em 2 linhas ou com espaco duplo). Usado SO quando o casamento literal falha.
+_norte_contrato_espaco() {
+  printf '%s' "${1:-}" | LC_ALL=C tr '\n\r\t' '   ' | LC_ALL=C tr -s ' '
+}
+
 _norte_contrato_ancora_fraca() {
   local _a; _a="$(printf '%s' "${1:-}" | tr -d '[:space:]')"
   # comprimento util minimo: < 3 chars sem espaco = ancora trivial.
@@ -242,11 +284,13 @@ _norte_contrato_conferir() {
     return 2
   fi
   # dobra o documento inteiro UMA vez (comparacao case/acento-insensivel por substring).
-  local _docdobra
-  _docdobra="$(_norte_contrato_dobra "$(cat "$_doc" 2>/dev/null)")"
+  local _docdobra _doctxt _docesp
+  _doctxt="$(_norte_contrato_texto "$_doc")" || { printf 'ERRO: %s\n' "$_doctxt"; return 2; }
+  _docdobra="$(_norte_contrato_dobra "$_doctxt")"
+  _docesp="$(_norte_contrato_espaco "$_docdobra")"
 
   local _total=0 _ok=0 _orfaos=0 _suspeita=0 _aluc=0
-  local _linha _neg _desc _ancora _ancdobra
+  local _linha _neg _desc _ancora _ancdobra _dref _aesp
   # le o checklist linha a linha (IFS vazio preserva espacos; -r nao interpreta barra).
   while IFS= read -r _linha || [ -n "$_linha" ]; do
     # ignora linha vazia (so espacos) e comentario '#'
@@ -267,8 +311,9 @@ _norte_contrato_conferir() {
 
     # separa "descricao :: ancora"; sem "::", a ancora e a propria descricao.
     if printf '%s' "$_linha" | grep -q '::'; then
-      _desc="$(printf '%s' "$_linha" | sed 's/ *::.*$//')"
-      _ancora="$(printf '%s' "$_linha" | sed 's/^[^:]*:: *//')"
+      # corta no PRIMEIRO "::" (a descricao pode ter ":" — "Clausula 3: foro :: Foro"). (Onda 1)
+      _desc="${_linha%%::*}"
+      _ancora="${_linha#*::}"
     else
       _desc="$_linha"; _ancora="$_linha"
     fi
@@ -288,16 +333,24 @@ _norte_contrato_conferir() {
 
     _total=$((_total+1))
 
-    # a ancora existe no documento?
-    if printf '%s' "$_docdobra" | grep -qF -- "$_ancdobra"; then
+    # a ancora existe no documento? Literal primeiro (comportamento de sempre); se nao achar, tenta com
+    # quebra de linha / espaco repetido juntados (documento que partiu a ancora em 2 linhas). (Onda 1)
+    _dref="$_docdobra"
+    if ! printf '%s' "$_docdobra" | grep -qF -- "$_ancdobra"; then
+      _aesp="$(_norte_contrato_espaco "$_ancdobra")"
+      if [ -n "$_aesp" ] && printf '%s' "$_docesp" | grep -qF -- "$_aesp"; then
+        _dref="$_docesp"; _ancdobra="$_aesp"
+      fi
+    fi
+    if printf '%s' "$_dref" | grep -qF -- "$_ancdobra"; then
       if [ "$_neg" -eq 1 ]; then
         # o checklist AFIRMOU ausencia, mas a ancora APARECE -> contradiz a fonte -> alucinacao.
         _aluc=$((_aluc+1)); printf 'ALUC  %s (o documento CONTEM "%s", mas o checklist afirma que NAO)\n' "$_desc" "$_ancora"
-      elif [ "$(_norte_contrato_cobertura_suja "$_docdobra" "$_ancdobra")" = "1" ]; then
+      elif [ "$(_norte_contrato_cobertura_suja "$_dref" "$_ancdobra")" = "1" ]; then
         # FURO B do Val: a ancora positiva SO aparece colada numa negacao ("nao ha ... foro") -> a fonte
         # NEGA o item, nao o cobre. Cobertura suja -> nao conta como limpa (derruba o verde).
         _suspeita=$((_suspeita+1)); printf 'SUSPEIT %s (o documento so cita "%s" DENTRO de uma negacao — a fonte NEGA, nao cobre)\n' "$_desc" "$_ancora"
-      elif [ "$(_norte_contrato_cobertura_vazia "$_docdobra" "$_ancdobra")" = "1" ]; then
+      elif [ "$(_norte_contrato_cobertura_vazia "$_dref" "$_ancdobra")" = "1" ]; then
         # FURO E (NRT-_990380): a exigencia esta ESCRITA mas VAZIA ("clausula de foro: (nao preenchido)").
         # A ancora casa, mas vem seguida de marcador de nao-preenchido -> nao cobre. Reusa o status SUSPEIT
         # e o contador de suspeita (nao muda o formato do RESUMO nem o runtime do _estreia.sh).
@@ -363,7 +416,9 @@ _norte_contrato_doc_provar() {
   _ts="$(date -u +%Y%m%dT%H%M%SZ 2>/dev/null || echo t)"
   _dir="${_raiz}/${_sslug}"
   mkdir -p "$_dir" 2>/dev/null || { printf '🟡 nao consegui gravar a prova (disco nao gravavel).\n'; return 2; }
-  _prova="${_dir}/prova-${_ts}.txt"
+  # nome unico: 2 provas no mesmo segundo nao escrevem no mesmo arquivo (Onda 1, NRT-_1005338).
+  _prova="${_dir}/prova-${_ts}-$$.txt"; local _n=1
+  while [ -e "$_prova" ]; do _prova="${_dir}/prova-${_ts}-$$-${_n}.txt"; _n=$((_n+1)); done
 
   # vinculo A3 (anti-reuso): hash do CONTEUDO do DOCUMENTO conferido. Trocar a prova por uma de OUTRO
   # documento faz o hash divergir -> o selo mantem amarelo.
