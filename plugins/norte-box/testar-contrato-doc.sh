@@ -53,6 +53,18 @@ printf 'Multa\302\240de 10 por cento.\n' > "$W/doc-nbsp.txt"
 s="$(roda "$W/doc-nbsp.txt" "$W/chk-esp.txt")"; rc=$?
 [ "$rc" = 0 ] && ok "espaço duro do Word (NBSP) confere" || nok "nbsp (rc=$rc): $s"
 
+printf 'Foro :: foro eleito\nMulta :: multa de 10\n' > "$W/chk-bom.txt"
+i=0
+for d in 'O pagamento sera feito sem juros.\nForo eleito: Brasilia. Multa de 10 por cento.' \
+         'As partes nao se opoem.\nForo eleito: Brasilia. Multa de 10 por cento.' \
+         'A taxa pode ou nao\nser cobrada. Foro eleito: Brasilia. Multa de 10 por cento.' \
+         'Valor sem\ncorrecao. Multa de 10 por cento. Foro eleito: Brasilia.' \
+         'Nao ha taxa extra\n\nForo eleito: Brasilia. Multa de 10 por cento.'; do
+  i=$((i+1)); printf "$d\n" > "$W/doc-bom$i.txt"
+  s="$(roda "$W/doc-bom$i.txt" "$W/chk-bom.txt")"; rc=$?
+  [ "$rc" = 0 ] && ok "documento bom $i: negação de outra frase não suja a cláusula" || nok "documento bom $i (rc=$rc): $s"
+done
+
 echo "== 4. .docx e .pdf"
 if command -v python3 >/dev/null 2>&1; then
   python3 - "$W/Contrato.docx" <<'PY'

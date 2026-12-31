@@ -91,6 +91,12 @@ sys.stdout.write(html.unescape(re.sub(r"<[^>]+>","",x)))' "$_f" 2>/dev/null)"
 
 # _norte_contrato_espaco — junta quebra de linha, tab e espaco repetido num espaco so (pra ancora que o
 # documento quebrou em 2 linhas ou com espaco duplo). Usado SO quando o casamento literal falha.
+# _norte_contrato_espaco_par — igual a _norte_contrato_espaco, mas linha em branco (troca de paragrafo)
+# vira ". " antes de juntar: a checagem de negacao nao atravessa paragrafo. (Onda 1)
+_norte_contrato_espaco_par() {
+  _norte_contrato_espaco "$(printf '%s\n' "${1:-}" | LC_ALL=C awk '{ if ($0 ~ /^[[:space:]]*$/) print "."; else print }')"
+}
+
 _norte_contrato_espaco() {
   # espaco duro do Word (NBSP, bytes C2 A0) tambem vira espaco comum.
   printf '%s' "${1:-}" | LC_ALL=C sed 's/\xc2\xa0/ /g' | LC_ALL=C tr '\n\r\t' '   ' | LC_ALL=C tr -s ' '
@@ -130,6 +136,7 @@ _norte_contrato_cobertura_suja() {
         tem=1;
         start=pos-40; if(start<1) start=1;
         ctx=substr(s, start, pos-start);           # ~40 chars imediatamente antes da ancora
+        sub(/.*[.;:]/, "", ctx);                   # so a frase da ancora: negacao da frase anterior nao conta (Onda 1)
         if(ctx ~ /(^| )(nao|sem|inexiste|inexistente|nenhum|nenhuma|isento|ausencia)( |$)/ ||
            ctx ~ /nao (ha|possui|existe|tem|consta|preve|contem|há)/ ||
            ctx ~ /(ausencia|isento) de/){
@@ -289,6 +296,7 @@ _norte_contrato_conferir() {
   _doctxt="$(_norte_contrato_texto "$_doc")" || { printf 'ERRO: %s\n' "$_doctxt"; return 2; }
   _docdobra="$(_norte_contrato_dobra "$_doctxt")"
   _docesp="$(_norte_contrato_espaco "$_docdobra")"
+  local _docpar; _docpar="$(_norte_contrato_espaco_par "$_docdobra")"
 
   local _total=0 _ok=0 _orfaos=0 _suspeita=0 _aluc=0
   local _linha _neg _desc _ancora _ancdobra _dref _aesp
@@ -347,7 +355,7 @@ _norte_contrato_conferir() {
       if [ "$_neg" -eq 1 ]; then
         # o checklist AFIRMOU ausencia, mas a ancora APARECE -> contradiz a fonte -> alucinacao.
         _aluc=$((_aluc+1)); printf 'ALUC  %s (o documento CONTEM "%s", mas o checklist afirma que NAO)\n' "$_desc" "$_ancora"
-      elif [ "$(_norte_contrato_cobertura_suja "$_docesp" "$(_norte_contrato_espaco "$_ancdobra")")" = "1" ]; then
+      elif [ "$(_norte_contrato_cobertura_suja "$_docpar" "$(_norte_contrato_espaco "$_ancdobra")")" = "1" ]; then
         # FURO B do Val: a ancora positiva SO aparece colada numa negacao ("nao ha ... foro") -> a fonte
         # NEGA o item, nao o cobre. Cobertura suja -> nao conta como limpa (derruba o verde).
         _suspeita=$((_suspeita+1)); printf 'SUSPEIT %s (o documento so cita "%s" DENTRO de uma negacao — a fonte NEGA, nao cobre)\n' "$_desc" "$_ancora"
