@@ -94,7 +94,7 @@ sys.stdout.write(html.unescape(re.sub(r"<[^>]+>","",x)))' "$_f" 2>/dev/null)"
 # _norte_contrato_espaco_par — igual a _norte_contrato_espaco, mas linha em branco (troca de paragrafo)
 # vira ". " antes de juntar: a checagem de negacao nao atravessa paragrafo. (Onda 1)
 _norte_contrato_espaco_par() {
-  _norte_contrato_espaco "$(printf '%s\n' "${1:-}" | LC_ALL=C awk '{ if ($0 ~ /^[[:space:]]*$/) print "."; else print }')"
+  _norte_contrato_espaco "$(printf '%s\n' "${1:-}" | LC_ALL=C awk '{ if ($0 ~ /^[[:space:]]*$/) print "fimdeparagrafo."; else print }')"
 }
 
 _norte_contrato_espaco() {
@@ -129,14 +129,21 @@ _norte_contrato_cobertura_suja() {
   # nao tem, nao consta, nao preve, nao contem, ausencia de, isento de.
   local _tmpd
   _tmpd="$(printf '%s' "$_docd" | awk -v anc="$_ancd" '
-    BEGIN{ n=length(anc); if(n==0){print "LIMPA"; exit} suja=0; tem=0 }
+    BEGIN{ n=length(anc); if(n==0){print "LIMPA"; exit} suja=0; tem=0
+      split("art arts inc incs cf n no nos par al fl fls pag pags p pp sr sra srs dr dra drs ltda cia obs ex etc vs", L, " ");
+      for(k in L) ABREV[L[k]]=1 }
     {
       s=$0; pos=index(s, anc);
       while(pos>0){
         tem=1;
         start=pos-40; if(start<1) start=1;
         ctx=substr(s, start, pos-start);           # ~40 chars imediatamente antes da ancora
-        sub(/.*[.;:]/, "", ctx);                   # so a frase da ancora: negacao da frase anterior nao conta (Onda 1)
+        # so a frase da ancora: negacao da frase ANTERIOR nao conta. Fim de frase = letra + "." ou ";" + espaco;
+        # abreviacao (art., inc., cf., n.) e ponto de numero (3.1, 1.000) NAO sao fim de frase; ":" tambem nao. (Onda 1)
+        c2=" " ctx;
+        for(ab in ABREV){ gsub(" " ab "\\. ", " " ab " ", c2) }
+        while(match(c2, /[a-z)\]][.;] /)){ c2=substr(c2, RSTART+RLENGTH) }
+        ctx=c2;
         if(ctx ~ /(^| )(nao|sem|inexiste|inexistente|nenhum|nenhuma|isento|ausencia)( |$)/ ||
            ctx ~ /nao (ha|possui|existe|tem|consta|preve|contem|há)/ ||
            ctx ~ /(ausencia|isento) de/){

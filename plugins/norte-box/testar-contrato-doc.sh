@@ -65,6 +65,13 @@ for d in 'O pagamento sera feito sem juros.\nForo eleito: Brasilia. Multa de 10 
   [ "$rc" = 0 ] && ok "documento bom $i: negação de outra frase não suja a cláusula" || nok "documento bom $i (rc=$rc): $s"
 done
 
+i=0
+for d in 'Nao ha: foro eleito.' 'Nao ha clausula 3.1 de foro eleito.' 'Nao ha, nos termos do art. 63 do CPC, foro eleito.' 'O contrato nao preve multa de R$ 1.000,00 nem foro eleito.'; do
+  i=$((i+1)); printf '%s\n' "$d" > "$W/doc-negp$i.txt"; printf 'Foro :: foro eleito\n' > "$W/chk-negp.txt"
+  s="$(roda "$W/doc-negp$i.txt" "$W/chk-negp.txt")"; rc=$?
+  [ "$rc" = 1 ] && printf '%s' "$s" | grep -q 'SUSPEIT' && ok "negação com ':' / número / abreviação no meio continua pega ($i)" || nok "negacao com pontuacao $i (rc=$rc): $s"
+done
+
 echo "== 4. .docx e .pdf"
 if command -v python3 >/dev/null 2>&1; then
   python3 - "$W/Contrato.docx" <<'PY'
