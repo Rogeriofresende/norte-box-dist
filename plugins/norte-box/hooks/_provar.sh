@@ -64,6 +64,16 @@ _norte_provar_slug() {
   printf '%s' "${1:-}" | tr -c 'A-Za-z0-9._-' '_' | cut -c1-64
 }
 
+# _norte_provar_limpa_saida <arquivo-de-saida> <sandbox> — os primeiros 4000 bytes da saida, sem o aviso
+#   que o proprio bash imprime quando o relogio corta (traz o caminho do motor na maquina da pessoa) e sem o
+#   caminho do sandbox (regra do provar.md: nunca o caminho absoluto na tela nem na prova). (Onda 1)
+_norte_provar_limpa_saida() {
+  local _s
+  _s="$(head -c 4000 "$1" 2>/dev/null | grep -v -E '_provar\.sh: line [0-9]+: +[0-9]+ ' || true)"
+  _s="${_s//"$2"\//}"; _s="${_s//"$2"/.}"
+  printf '%s' "$_s"
+}
+
 # _norte_provar_vizinhos <arquivo> <sandbox> — copia pro sandbox os arquivos AO LADO do script (so o 1o
 #   nivel, sem pastas e sem escondidos como .env), pra script que le "dados.csv" ou importa um modulo
 #   vizinho nao virar falso amarelo. Teto: ate 50 arquivos e 5 MB no total; passou disso, nao copia nenhum
@@ -74,9 +84,9 @@ _norte_provar_vizinhos() {
   _orig="$(cd "$(dirname "$1")" 2>/dev/null && pwd)" || return 0
   for _f in "$_orig"/*; do
     [ -f "$_f" ] && [ ! -L "$_f" ] || continue
-    _n=$((_n+1)); [ "$_n" -gt 50 ] && return 0
+    _n=$((_n+1)); [ "$_n" -gt 50 ] && { printf '   (aviso: a pasta tem mais de 50 arquivos; rodei so o script, sem os arquivos ao lado)\n'; return 0; }
     _t="$(wc -c < "$_f" 2>/dev/null | tr -d ' ')"; _tam=$((_tam + ${_t:-0}))
-    [ "$_tam" -gt 5242880 ] && return 0
+    [ "$_tam" -gt 5242880 ] && { printf '   (aviso: os arquivos ao lado passam de 5 MB; rodei so o script, sem eles)\n'; return 0; }
   done
   for _f in "$_orig"/*; do
     [ -f "$_f" ] && [ ! -L "$_f" ] || continue
@@ -151,7 +161,7 @@ _norte_provar_rodar() {
   # Rede cortada quando ha jeito barato e portavel (unshare -n sem privilegio; muitos ambientes
   # bloqueiam -> best-effort, ignora se nao der). Timeout duro se timeout/gtimeout existir. A cerca
   # principal e SEMPRE o dir descartavel + o CWD = sandbox (nunca herda o diretorio do projeto).
-  _out="${_sbx}/saida.txt"
+  _out="${_sbx}/.nb-saida.$$.txt"
   local _cmd
   _cmd=()
   if command -v unshare >/dev/null 2>&1 && unshare -rn true >/dev/null 2>&1; then
@@ -171,9 +181,7 @@ _norte_provar_rodar() {
 
   # Cap de tamanho da saida capturada (nao guardar um dump gigante; a prova e curta).
   local _saida
-  _saida="$(head -c 4000 "$_out" 2>/dev/null || true)"
-  # o caminho do sandbox nao vai pra tela nem pra prova (regra do provar.md: nunca o caminho absoluto).
-  _saida="${_saida//"$_sbx"\//}"; _saida="${_saida//"$_sbx"/.}"
+  _saida="$(_norte_provar_limpa_saida "$_out" "$_sbx")"
 
   # --- VINCULO com a ENTREGA (A3): carimba na prova o hash do CONTEUDO do arquivo que o motor RODOU.
   # NAO usa o .objetivo (que fica VAZIO no meio do turno — o Stop so grava o objetivo no fim); usa o que
@@ -285,7 +293,8 @@ _norte_provar_planilha() {
   _ts="$(date -u +%Y%m%dT%H%M%SZ 2>/dev/null || echo t)"
   _dir="${_raiz}/${_sslug}"
   mkdir -p "$_dir" 2>/dev/null || { printf '🟡 nao consegui gravar a prova (disco nao gravavel).\n'; return 2; }
-  _prova="${_dir}/prova-${_ts}.txt"
+  _prova="${_dir}/prova-${_ts}-$$.txt"; local _np=1
+  while [ -e "$_prova" ]; do _prova="${_dir}/prova-${_ts}-$$-${_np}.txt"; _np=$((_np+1)); done
 
   # --- sandbox: dir temporario proprio DENTRO da arvore controlada. Copia CHECKER + DADOS pra la; o
   #     checker roda com CWD = sandbox e le ./dados.<ext>. Descartado no fim (mesma cerca do motor).
@@ -306,7 +315,7 @@ _norte_provar_planilha() {
   case "$_dur" in ''|*[!0-9]*) _dur=20 ;; esac
 
   # Mesma cerca do motor: [unshare -rn]? -> [timeout -k 2 <dur>]? -> <runner> <checker>. CWD = sandbox.
-  _out="${_sbx}/saida.txt"
+  _out="${_sbx}/.nb-saida.$$.txt"
   local _cmd
   _cmd=()
   if command -v unshare >/dev/null 2>&1 && unshare -rn true >/dev/null 2>&1; then
@@ -324,7 +333,7 @@ _norte_provar_planilha() {
   _rc=$?
 
   local _saida
-  _saida="$(head -c 4000 "$_out" 2>/dev/null || true)"
+  _saida="$(_norte_provar_limpa_saida "$_out" "$_sbx")"
 
   # VINCULO A3: hash do CONTEUDO do CHECKER (o script que decide o veredito). Trocar a prova por uma de
   # outro checker faz o hash divergir -> amarelo. (Nao hasheia os dados: o checker e quem "prova".)

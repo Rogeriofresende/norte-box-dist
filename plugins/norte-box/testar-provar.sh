@@ -54,6 +54,7 @@ if command -v perl >/dev/null 2>&1; then
   t1=$(date +%s)
   [ "$rc" = 1 ] && [ $((t1 - t0)) -lt 6 ] && ok "cortou em $((t1 - t0)) s (limite 1 s) e ficou amarelo" || nok "sem timeout (rc=$rc, $((t1 - t0)) s): $s"
   printf '%s' "$s" | grep -q 'passou de 1s' && ok "diz em palavras que passou do tempo" || nok "mensagem de tempo: $s"
+  printf '%s' "$s" | grep -v '^NB_PROVA_ARTEFATO=' | grep -qE '_provar\.sh|/hooks/|Alarm clock' && nok "estouro de tempo mostrou caminho do motor: $s" || ok "estouro de tempo sem caminho do motor na tela"
 else
   ok "sem perl nesta máquina: parte do relógio de reserva pulada"
 fi
@@ -72,6 +73,10 @@ s="$(roda "$W/tb.py")"
 printf '%s' "$s" | grep -q '\.sbx\.' && nok "mostrou o caminho do sandbox: $s" || ok "erro sem o caminho do sandbox"
 printf '%s' "$s" | grep -q 'nao-tem.txt' && ok "o erro real continua visível" || nok "sumiu o erro real: $s"
 
+mkdir -p "$W/ps"; printf 'conteudo-meu\n' > "$W/ps/saida.txt"; printf 'print(open("saida.txt").read().strip())\n' > "$W/ps/le.py"
+s="$(roda "$W/ps/le.py")"
+printf '%s' "$s" | grep -q 'conteudo-meu' && ok "vizinho chamado saida.txt não é atropelado pelo motor" || nok "saida.txt atropelado: $s"
+
 echo "== 6. Script que lê arquivo ao lado"
 mkdir -p "$W/proj"
 printf 'nome,valor\na,1\n' > "$W/proj/dados.csv"
@@ -86,6 +91,10 @@ printf 'SEGREDO=x\n' > "$W/proj/.env"
 printf 'import os\nprint("env-visivel" if os.path.exists(".env") else "env-fora")\n' > "$W/proj/vê.py"
 s="$(roda "$W/proj/vê.py")"
 printf '%s' "$s" | grep -q 'env-fora' && ok "arquivo escondido (.env) não vai pro sandbox" || nok "levou o .env: $s"
+
+mkdir -p "$W/grande"; for i in $(seq 1 51); do : > "$W/grande/f$i.txt"; done; printf 'print("ok-grande")\n' > "$W/grande/g.py"
+s="$(roda "$W/grande/g.py")"
+printf '%s' "$s" | grep -q 'mais de 50 arquivos' && ok "pasta grande: avisa que rodou sem os vizinhos" || nok "pasta grande sem aviso: $s"
 
 echo
 echo "RESULTADO: $PASS ok · $FAIL falha"
