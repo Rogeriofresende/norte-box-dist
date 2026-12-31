@@ -91,12 +91,6 @@ sys.stdout.write(html.unescape(re.sub(r"<[^>]+>","",x)))' "$_f" 2>/dev/null)"
 
 # _norte_contrato_espaco — junta quebra de linha, tab e espaco repetido num espaco so (pra ancora que o
 # documento quebrou em 2 linhas ou com espaco duplo). Usado SO quando o casamento literal falha.
-# _norte_contrato_espaco_par — igual a _norte_contrato_espaco, mas linha em branco (troca de paragrafo)
-# vira ". " antes de juntar: a checagem de negacao nao atravessa paragrafo. (Onda 1)
-_norte_contrato_espaco_par() {
-  _norte_contrato_espaco "$(printf '%s\n' "${1:-}" | LC_ALL=C awk '{ if ($0 ~ /^[[:space:]]*$/) print "fimdeparagrafo."; else print }')"
-}
-
 _norte_contrato_espaco() {
   # espaco duro do Word (NBSP, bytes C2 A0) tambem vira espaco comum.
   printf '%s' "${1:-}" | LC_ALL=C sed 's/\xc2\xa0/ /g' | LC_ALL=C tr '\n\r\t' '   ' | LC_ALL=C tr -s ' '
@@ -129,21 +123,13 @@ _norte_contrato_cobertura_suja() {
   # nao tem, nao consta, nao preve, nao contem, ausencia de, isento de.
   local _tmpd
   _tmpd="$(printf '%s' "$_docd" | awk -v anc="$_ancd" '
-    BEGIN{ n=length(anc); if(n==0){print "LIMPA"; exit} suja=0; tem=0
-      split("art arts inc incs cf n no nos par al fl fls pag pags p pp sr sra srs dr dra drs ltda cia obs ex etc vs", L, " ");
-      for(k in L) ABREV[L[k]]=1 }
+    BEGIN{ n=length(anc); if(n==0){print "LIMPA"; exit} suja=0; tem=0 }
     {
       s=$0; pos=index(s, anc);
       while(pos>0){
         tem=1;
         start=pos-40; if(start<1) start=1;
         ctx=substr(s, start, pos-start);           # ~40 chars imediatamente antes da ancora
-        # so a frase da ancora: negacao da frase ANTERIOR nao conta. Fim de frase = letra + "." ou ";" + espaco;
-        # abreviacao (art., inc., cf., n.) e ponto de numero (3.1, 1.000) NAO sao fim de frase; ":" tambem nao. (Onda 1)
-        c2=" " ctx;
-        for(ab in ABREV){ gsub(" " ab "\\. ", " " ab " ", c2) }
-        while(match(c2, /[a-z)\]][.;] /)){ c2=substr(c2, RSTART+RLENGTH) }
-        ctx=c2;
         if(ctx ~ /(^| )(nao|sem|inexiste|inexistente|nenhum|nenhuma|isento|ausencia)( |$)/ ||
            ctx ~ /nao (ha|possui|existe|tem|consta|preve|contem|há)/ ||
            ctx ~ /(ausencia|isento) de/){
@@ -183,6 +169,16 @@ _norte_contrato_cobertura_suja() {
 # KILL-SWITCH granular: NORTE_CONTRATO_VAZIO=0 -> retorna "0" direto (desliga so esta defesa).
 # LIMITE CONHECIDO (honesto): marcador na LINHA SEGUINTE (fora da janela same-line) ainda escapa — igual ao
 # limite da defesa de negacao. Isso e "leitura de sentido" (NLP), adiada de proposito. Nao finge resolver.
+# _norte_contrato_cobertura_suja_escolhe <junto> <doc-por-linha> <doc-junto> <ancora> — junto=1 (PDF ou
+# ancora que so casou juntando linhas): negacao olhada no texto todo junto; senao, linha a linha (publicado).
+_norte_contrato_cobertura_suja_escolhe() {
+  if [ "${1:-0}" = "1" ]; then
+    _norte_contrato_cobertura_suja "$3" "$(_norte_contrato_espaco "$4")"
+  else
+    _norte_contrato_cobertura_suja "$2" "$4"
+  fi
+}
+
 _norte_contrato_cobertura_vazia() {
   # kill-switch granular: desliga SO esta defesa -> volta ao comportamento de hoje.
   case "${NORTE_CONTRATO_VAZIO:-1}" in
@@ -303,10 +299,13 @@ _norte_contrato_conferir() {
   _doctxt="$(_norte_contrato_texto "$_doc")" || { printf 'ERRO: %s\n' "$_doctxt"; return 2; }
   _docdobra="$(_norte_contrato_dobra "$_doctxt")"
   _docesp="$(_norte_contrato_espaco "$_docdobra")"
-  local _docpar; _docpar="$(_norte_contrato_espaco_par "$_docdobra")"
+  # PDF: a quebra de linha e de diagramacao, nao de frase -> a checagem de negacao olha o texto todo junto
+  # (mais cauteloso: na duvida vira SUSPEIT, nunca verde falso). txt/docx: igual ao publicado. (Onda 1)
+  local _pdf=0
+  case "$(printf '%s' "$_doc" | tr 'A-Z' 'a-z')" in *.pdf) _pdf=1 ;; esac
 
   local _total=0 _ok=0 _orfaos=0 _suspeita=0 _aluc=0
-  local _linha _neg _desc _ancora _ancdobra _dref _aesp
+  local _linha _neg _desc _ancora _ancdobra _dref _aesp _junto
   # le o checklist linha a linha (IFS vazio preserva espacos; -r nao interpreta barra).
   while IFS= read -r _linha || [ -n "$_linha" ]; do
     # ignora linha vazia (so espacos) e comentario '#'
@@ -351,18 +350,18 @@ _norte_contrato_conferir() {
 
     # a ancora existe no documento? Literal primeiro (comportamento de sempre); se nao achar, tenta com
     # quebra de linha / espaco repetido juntados (documento que partiu a ancora em 2 linhas). (Onda 1)
-    _dref="$_docdobra"
+    _dref="$_docdobra"; _junto="$_pdf"
     if ! printf '%s' "$_docdobra" | grep -qF -- "$_ancdobra"; then
       _aesp="$(_norte_contrato_espaco "$_ancdobra")"
       if [ -n "$_aesp" ] && printf '%s' "$_docesp" | grep -qF -- "$_aesp"; then
-        _dref="$_docesp"; _ancdobra="$_aesp"
+        _dref="$_docesp"; _ancdobra="$_aesp"; _junto=1
       fi
     fi
     if printf '%s' "$_dref" | grep -qF -- "$_ancdobra"; then
       if [ "$_neg" -eq 1 ]; then
         # o checklist AFIRMOU ausencia, mas a ancora APARECE -> contradiz a fonte -> alucinacao.
         _aluc=$((_aluc+1)); printf 'ALUC  %s (o documento CONTEM "%s", mas o checklist afirma que NAO)\n' "$_desc" "$_ancora"
-      elif [ "$(_norte_contrato_cobertura_suja "$_docpar" "$(_norte_contrato_espaco "$_ancdobra")")" = "1" ]; then
+      elif [ "$(_norte_contrato_cobertura_suja_escolhe "$_junto" "$_dref" "$_docesp" "$_ancdobra")" = "1" ]; then
         # FURO B do Val: a ancora positiva SO aparece colada numa negacao ("nao ha ... foro") -> a fonte
         # NEGA o item, nao o cobre. Cobertura suja -> nao conta como limpa (derruba o verde).
         _suspeita=$((_suspeita+1)); printf 'SUSPEIT %s (o documento so cita "%s" DENTRO de uma negacao — a fonte NEGA, nao cobre)\n' "$_desc" "$_ancora"

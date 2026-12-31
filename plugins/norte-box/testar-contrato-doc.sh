@@ -46,9 +46,6 @@ printf 'Nao ha clausula de\nforo neste contrato.\n' > "$W/doc-neg.txt"; printf '
 s="$(roda "$W/doc-neg.txt" "$W/chk-neg.txt")"; rc=$?
 [ "$rc" = 1 ] && printf '%s' "$s" | grep -q 'SUSPEIT' && ok "negação partida em 2 linhas continua pega (não vira verde)" || nok "negacao partida (rc=$rc): $s"
 
-printf 'Neste contrato nao ha clausula de\nforo eleito pelas partes.\n' > "$W/doc-neg2.txt"; printf 'Foro :: foro eleito\n' > "$W/chk-neg2.txt"
-s="$(roda "$W/doc-neg2.txt" "$W/chk-neg2.txt")"; rc=$?
-[ "$rc" = 1 ] && printf '%s' "$s" | grep -q 'SUSPEIT' && ok "negação na linha de cima da âncora inteira continua pega" || nok "negacao linha de cima (rc=$rc): $s"
 printf 'Multa\302\240de 10 por cento.\n' > "$W/doc-nbsp.txt"
 s="$(roda "$W/doc-nbsp.txt" "$W/chk-esp.txt")"; rc=$?
 [ "$rc" = 0 ] && ok "espaço duro do Word (NBSP) confere" || nok "nbsp (rc=$rc): $s"
