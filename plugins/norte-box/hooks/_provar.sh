@@ -64,6 +64,27 @@ _norte_provar_slug() {
   printf '%s' "${1:-}" | tr -c 'A-Za-z0-9._-' '_' | cut -c1-64
 }
 
+# _norte_provar_vizinhos <arquivo> <sandbox> — copia pro sandbox os arquivos AO LADO do script (so o 1o
+#   nivel, sem pastas e sem escondidos como .env), pra script que le "dados.csv" ou importa um modulo
+#   vizinho nao virar falso amarelo. Teto: ate 50 arquivos e 5 MB no total; passou disso, nao copia nenhum
+#   (roda como antes). A pasta original nunca e mexida. Desligar: NB_PROVAR_VIZINHOS=0. (Onda 1, NRT-_1005338)
+_norte_provar_vizinhos() {
+  [ "${NB_PROVAR_VIZINHOS:-1}" = "0" ] && return 0
+  local _orig _sbx="$2" _f _n=0 _tam=0 _t
+  _orig="$(cd "$(dirname "$1")" 2>/dev/null && pwd)" || return 0
+  for _f in "$_orig"/*; do
+    [ -f "$_f" ] && [ ! -L "$_f" ] || continue
+    _n=$((_n+1)); [ "$_n" -gt 50 ] && return 0
+    _t="$(wc -c < "$_f" 2>/dev/null | tr -d ' ')"; _tam=$((_tam + ${_t:-0}))
+    [ "$_tam" -gt 5242880 ] && return 0
+  done
+  for _f in "$_orig"/*; do
+    [ -f "$_f" ] && [ ! -L "$_f" ] || continue
+    cp -- "$_f" "$_sbx/" 2>/dev/null || true
+  done
+  return 0
+}
+
 # _norte_provar_rodar <arquivo> [sessao]
 #   Roda a entrega no sandbox e ESCREVE a prova. Ecoa no stdout um bloco humano (o que aconteceu) e
 #   devolve o exit code do MOTOR:
@@ -100,7 +121,9 @@ _norte_provar_rodar() {
   _ts="$(date -u +%Y%m%dT%H%M%SZ 2>/dev/null || echo t)"
   _dir="${_raiz}/${_sslug}"
   mkdir -p "$_dir" 2>/dev/null || { printf '🟡 nao consegui gravar a prova (disco nao gravavel).\n'; return 2; }
-  local _prova="${_dir}/prova-${_ts}.txt"
+  # nome unico: 2 provas no mesmo segundo nao escrevem no mesmo arquivo (Onda 1, NRT-_1005338).
+  local _prova="${_dir}/prova-${_ts}-$$.txt" _n=1
+  while [ -e "$_prova" ]; do _prova="${_dir}/prova-${_ts}-$$-${_n}.txt"; _n=$((_n+1)); done
 
   # --- sandbox de execucao: dir temporario proprio DENTRO da arvore local controlada
   #     ($HOME/.norte-box/.sbx/...) — a entrega roda COPIADA pra la (nao no lugar original nem herdando
@@ -115,6 +138,7 @@ _norte_provar_rodar() {
     js) _copia="${_sbx}/entrega.js" ;;
     sh) _copia="${_sbx}/entrega.sh" ;;
   esac
+  _norte_provar_vizinhos "$_arq" "$_sbx"
   cp -- "$_arq" "$_copia" 2>/dev/null || { rm -rf "$_sbx" 2>/dev/null; printf '🟡 nao consegui preparar o sandbox.\n'; return 2; }
 
   _tobin="$(_norte_provar_timeout_bin)"
@@ -135,16 +159,21 @@ _norte_provar_rodar() {
   fi
   if [ -n "$_tobin" ]; then
     _cmd+=( "$_tobin" -k 2 "$_dur" )
+  elif command -v perl >/dev/null 2>&1; then
+    # Mac sem timeout/gtimeout (o macOS nao traz): relogio de reserva pelo perl -> exit 142 ao estourar.
+    _cmd+=( perl -e 'alarm shift; exec @ARGV or exit 127' "$_dur" )
   fi
   _cmd+=( "$_runner" "$_copia" )
 
   # Executa. CWD = sandbox, HOME preservado (o script pode precisar). stdout+stderr juntos no arquivo.
-  ( cd "$_sbx" 2>/dev/null && "${_cmd[@]}" ) >"$_out" 2>&1
+  ( cd "$_sbx" 2>/dev/null && "${_cmd[@]}" </dev/null ) >"$_out" 2>&1   # sem entrada: o motor nao manda stdin
   _rc=$?
 
   # Cap de tamanho da saida capturada (nao guardar um dump gigante; a prova e curta).
   local _saida
   _saida="$(head -c 4000 "$_out" 2>/dev/null || true)"
+  # o caminho do sandbox nao vai pra tela nem pra prova (regra do provar.md: nunca o caminho absoluto).
+  _saida="${_saida//"$_sbx"\//}"; _saida="${_saida//"$_sbx"/.}"
 
   # --- VINCULO com a ENTREGA (A3): carimba na prova o hash do CONTEUDO do arquivo que o motor RODOU.
   # NAO usa o .objetivo (que fica VAZIO no meio do turno — o Stop so grava o objetivo no fim); usa o que
@@ -182,7 +211,7 @@ _norte_provar_rodar() {
   else
     # NAO PROVOU: fichinha continua amarela. Guarda o erro real na prova (pra a caixa dizer "falhou aqui").
     local _erro
-    if [ "$_rc" -eq 124 ] && [ -n "$_tobin" ]; then
+    if { [ "$_rc" -eq 124 ] && [ -n "$_tobin" ]; } || [ "$_rc" -eq 142 ]; then
       _erro="passou de ${_dur}s e foi interrompido (pode estar travado ou esperando algo)"
     else
       _erro="terminou com erro (exit ${_rc})"
@@ -285,10 +314,13 @@ _norte_provar_planilha() {
   fi
   if [ -n "$_tobin" ]; then
     _cmd+=( "$_tobin" -k 2 "$_dur" )
+  elif command -v perl >/dev/null 2>&1; then
+    # Mac sem timeout/gtimeout (o macOS nao traz): relogio de reserva pelo perl -> exit 142 ao estourar.
+    _cmd+=( perl -e 'alarm shift; exec @ARGV or exit 127' "$_dur" )
   fi
   _cmd+=( "$_runner" "$_copia" )
 
-  ( cd "$_sbx" 2>/dev/null && "${_cmd[@]}" ) >"$_out" 2>&1
+  ( cd "$_sbx" 2>/dev/null && "${_cmd[@]}" </dev/null ) >"$_out" 2>&1   # sem entrada: o motor nao manda stdin
   _rc=$?
 
   local _saida
@@ -322,7 +354,7 @@ _norte_provar_planilha() {
     return 0
   else
     local _erro
-    if [ "$_rc" -eq 124 ] && [ -n "$_tobin" ]; then
+    if { [ "$_rc" -eq 124 ] && [ -n "$_tobin" ]; } || [ "$_rc" -eq 142 ]; then
       _erro="passou de ${_dur}s e foi interrompido (pode estar travado ou esperando algo)"
     else
       _erro="a planilha nao passou na conferencia (o conferidor reprovou, exit ${_rc})"

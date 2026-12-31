@@ -21,6 +21,16 @@ set -u
 
 _arq="${1:-}"
 _sess="${2:-sessao}"
+# Caminho com espaco que chegou partido em pedacos (comando sem aspas) ou junto com a sessao num pedaco
+# so ("Meu script.py sessao"): remonta. So mexe quando o 1o pedaco NAO e um arquivo. (Onda 1, NRT-_1005338)
+if [ -n "$_arq" ] && [ ! -f "$_arq" ]; then
+  _todos="$*"
+  if [ -f "$_todos" ]; then
+    _arq="$_todos"; _sess="sessao"
+  elif [ "${_todos% *}" != "$_todos" ] && [ -f "${_todos% *}" ]; then
+    _arq="${_todos% *}"; _sess="${_todos##* }"
+  fi
+fi
 
 if [ -z "$_arq" ]; then
   echo "🟡 nao consegui provar: diga qual arquivo eu rodo (uso: nb-provar <arquivo> [sessao])."

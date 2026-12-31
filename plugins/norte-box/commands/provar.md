@@ -23,7 +23,7 @@ O que fazer:
    # resolvedor robusto (mesmo da regra 6 da voz-norte): acha o nb-provar em qualquer instalacao,
    # mesmo se $CLAUDE_PLUGIN_ROOT vier vazio ou o bin nao estiver no PATH.
    BIN="$(command -v nb-provar || for d in "$CLAUDE_PLUGIN_ROOT/bin" "$(dirname "$CLAUDE_PLUGIN_ROOT")/norte-box/bin" "$HOME"/.claude/plugins/cache/norte-box/norte/*/bin; do [ -x "$d/nb-provar" ] && { printf '%s' "$d/nb-provar"; break; }; done)"
-   bash "$BIN" $ARGUMENTS
+   bash "$BIN" "$ARGUMENTS"
    ```
 
    O motor imprime um bloco humano (✅ ou 🟡), a saída do script, e uma linha
